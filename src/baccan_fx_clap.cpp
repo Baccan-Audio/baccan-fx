@@ -1,0 +1,437 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (c) 2026 Daino Selvatico
+//
+// Standalone CLAP 1.2.2 entry point for Baccan FX Suite (baccan-fx.clap)
+// Exposes 5 first-party effects:
+//   0: baccan.reverb.clap     (Baccan Reverb Pro)
+//   1: baccan.delay.clap      (Baccan Delay Pro)
+//   2: baccan.chorus.clap     (Baccan Stereo Chorus)
+//   3: baccan.eq3.clap        (Baccan 3-Band EQ & Drive)
+//   4: baccan.compressor.clap (Baccan Bus Compressor & Limiter)
+
+#include "audio/devices/builtin_delay.hpp"
+#include "audio/devices/builtin_reverb.hpp"
+#include "baccan_fx/fx_suite_dsp.hpp"
+
+#include <clap/clap.h>
+
+#include <algorithm>
+#include <array>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+#include <memory>
+#include <new>
+
+namespace {
+
+constexpr const char* const kFeaturesReverb[] = {
+    CLAP_PLUGIN_FEATURE_AUDIO_EFFECT,
+    CLAP_PLUGIN_FEATURE_REVERB,
+    CLAP_PLUGIN_FEATURE_STEREO,
+    nullptr,
+};
+constexpr const char* const kFeaturesDelay[] = {
+    CLAP_PLUGIN_FEATURE_AUDIO_EFFECT,
+    CLAP_PLUGIN_FEATURE_DELAY,
+    CLAP_PLUGIN_FEATURE_STEREO,
+    nullptr,
+};
+constexpr const char* const kFeaturesChorus[] = {
+    CLAP_PLUGIN_FEATURE_AUDIO_EFFECT,
+    CLAP_PLUGIN_FEATURE_CHORUS,
+    CLAP_PLUGIN_FEATURE_STEREO,
+    nullptr,
+};
+constexpr const char* const kFeaturesEq[] = {
+    CLAP_PLUGIN_FEATURE_AUDIO_EFFECT,
+    CLAP_PLUGIN_FEATURE_EQUALIZER,
+    CLAP_PLUGIN_FEATURE_STEREO,
+    nullptr,
+};
+constexpr const char* const kFeaturesComp[] = {
+    CLAP_PLUGIN_FEATURE_AUDIO_EFFECT,
+    CLAP_PLUGIN_FEATURE_COMPRESSOR,
+    CLAP_PLUGIN_FEATURE_STEREO,
+    nullptr,
+};
+
+constexpr std::array<clap_plugin_descriptor_t, 5> kDescriptors = {{
+    {
+        .clap_version = CLAP_VERSION,
+        .id           = "baccan.reverb.clap",
+        .name         = "Baccan Reverb Pro",
+        .vendor       = "Baccan Audio",
+        .url          = "https://github.com/baccan-audio/baccan-fx",
+        .manual_url   = "https://github.com/baccan-audio/baccan-fx",
+        .support_url  = "https://github.com/baccan-audio/baccan-fx/issues",
+        .version      = "0.1.5",
+        .description  = "Freeverb stereo reverb with pre-delay and Low/High-cut filters",
+        .features     = kFeaturesReverb,
+    },
+    {
+        .clap_version = CLAP_VERSION,
+        .id           = "baccan.delay.clap",
+        .name         = "Baccan Delay Pro",
+        .vendor       = "Baccan Audio",
+        .url          = "https://github.com/baccan-audio/baccan-fx",
+        .manual_url   = "https://github.com/baccan-audio/baccan-fx",
+        .support_url  = "https://github.com/baccan-audio/baccan-fx/issues",
+        .version      = "0.1.5",
+        .description  = "Ping-Pong & Tape modulated stereo delay with dual filter feedback",
+        .features     = kFeaturesDelay,
+    },
+    {
+        .clap_version = CLAP_VERSION,
+        .id           = "baccan.chorus.clap",
+        .name         = "Baccan Stereo Chorus",
+        .vendor       = "Baccan Audio",
+        .url          = "https://github.com/baccan-audio/baccan-fx",
+        .manual_url   = "https://github.com/baccan-audio/baccan-fx",
+        .support_url  = "https://github.com/baccan-audio/baccan-fx/issues",
+        .version      = "0.1.5",
+        .description  = "Quadrature LFO stereo chorus & ensemble dimension expander",
+        .features     = kFeaturesChorus,
+    },
+    {
+        .clap_version = CLAP_VERSION,
+        .id           = "baccan.eq3.clap",
+        .name         = "Baccan 3-Band EQ & Drive",
+        .vendor       = "Baccan Audio",
+        .url          = "https://github.com/baccan-audio/baccan-fx",
+        .manual_url   = "https://github.com/baccan-audio/baccan-fx",
+        .support_url  = "https://github.com/baccan-audio/baccan-fx/issues",
+        .version      = "0.1.5",
+        .description  = "Low shelf, Mid bell, High shelf equalizer with soft-clip saturation",
+        .features     = kFeaturesEq,
+    },
+    {
+        .clap_version = CLAP_VERSION,
+        .id           = "baccan.compressor.clap",
+        .name         = "Baccan Bus Compressor",
+        .vendor       = "Baccan Audio",
+        .url          = "https://github.com/baccan-audio/baccan-fx",
+        .manual_url   = "https://github.com/baccan-audio/baccan-fx",
+        .support_url  = "https://github.com/baccan-audio/baccan-fx/issues",
+        .version      = "0.1.5",
+        .description  = "RMS/Peak dynamics processor with parallel mix",
+        .features     = kFeaturesComp,
+    },
+}};
+
+struct BaccanFxClap {
+    clap_plugin_t                                 plugin{};
+    const clap_host_t*                            host{nullptr};
+    std::unique_ptr<baccan::audio::AudioDevice>   dsp;
+    double                                        sample_rate{48000.0};
+};
+
+std::uint32_t params_count(const clap_plugin_t* plug) noexcept {
+    const auto* self = static_cast<const BaccanFxClap*>(plug->plugin_data);
+    return (self != nullptr && self->dsp != nullptr) ? self->dsp->param_count() : 0U;
+}
+
+bool params_get_info(
+    const clap_plugin_t* plug,
+    std::uint32_t        param_index,
+    clap_param_info_t*   param_info) noexcept {
+    const auto* self = static_cast<const BaccanFxClap*>(plug->plugin_data);
+    if (self == nullptr || self->dsp == nullptr ||
+        param_index >= self->dsp->param_count() || param_info == nullptr) {
+        return false;
+    }
+    const auto info = self->dsp->param_info(param_index);
+    *param_info = {};
+    param_info->id            = info.id;
+    param_info->flags         = CLAP_PARAM_IS_AUTOMATABLE;
+    param_info->min_value     = 0.0;
+    param_info->max_value     = 1.0;
+    param_info->default_value = static_cast<double>(info.default_normalized);
+    std::snprintf(param_info->name, sizeof(param_info->name), "%s", info.name);
+    std::snprintf(param_info->module, sizeof(param_info->module), "%s", info.group);
+    return true;
+}
+
+bool params_get_value(
+    const clap_plugin_t* plug,
+    clap_id              param_id,
+    double*              out_value) noexcept {
+    const auto* self = static_cast<const BaccanFxClap*>(plug->plugin_data);
+    if (self == nullptr || self->dsp == nullptr ||
+        param_id >= self->dsp->param_count() || out_value == nullptr) {
+        return false;
+    }
+    *out_value = static_cast<double>(self->dsp->get_param_normalized(param_id));
+    return true;
+}
+
+bool params_value_to_text(
+    const clap_plugin_t* plug,
+    clap_id              param_id,
+    double               value,
+    char*                out_buffer,
+    std::uint32_t        out_buffer_capacity) noexcept {
+    const auto* self = static_cast<const BaccanFxClap*>(plug->plugin_data);
+    if (self == nullptr || self->dsp == nullptr ||
+        param_id >= self->dsp->param_count() || out_buffer == nullptr ||
+        out_buffer_capacity == 0U) {
+        return false;
+    }
+    self->dsp->format_param(param_id, static_cast<float>(value), out_buffer, out_buffer_capacity);
+    return true;
+}
+
+bool params_text_to_value(
+    const clap_plugin_t* /*plug*/,
+    clap_id              /*param_id*/,
+    const char*          param_value_text,
+    double*              out_value) noexcept {
+    if (param_value_text == nullptr || out_value == nullptr) {
+        return false;
+    }
+    char* end = nullptr; // NOLINT(misc-const-correctness)
+    const double v = std::strtod(param_value_text, &end);
+    if (end == param_value_text) {
+        return false;
+    }
+    *out_value = std::clamp(v, 0.0, 1.0);
+    return true;
+}
+
+void params_flush(
+    const clap_plugin_t*        plug,
+    const clap_input_events_t*  in,
+    const clap_output_events_t* /*out*/) noexcept {
+    auto* self = static_cast<BaccanFxClap*>(plug->plugin_data);
+    if (self == nullptr || self->dsp == nullptr || in == nullptr ||
+        in->size == nullptr || in->get == nullptr) {
+        return;
+    }
+    const std::uint32_t n = in->size(in);
+    for (std::uint32_t i = 0; i < n; ++i) {
+        const clap_event_header_t* hdr = in->get(in, i);
+        if (hdr != nullptr && hdr->space_id == CLAP_CORE_EVENT_SPACE_ID &&
+            hdr->type == CLAP_EVENT_PARAM_VALUE) {
+            const auto* pe = reinterpret_cast<const clap_event_param_value_t*>(hdr);
+            self->dsp->set_param_normalized(pe->param_id, static_cast<float>(pe->value));
+        }
+    }
+}
+
+constexpr clap_plugin_params_t kParamsExt = {
+    .count         = params_count,
+    .get_info      = params_get_info,
+    .get_value     = params_get_value,
+    .value_to_text = params_value_to_text,
+    .text_to_value = params_text_to_value,
+    .flush         = params_flush,
+};
+
+std::uint32_t audio_ports_count(const clap_plugin_t* /*plug*/, bool /*is_input*/) noexcept {
+    return 1U;
+}
+
+bool audio_ports_get(
+    const clap_plugin_t*    /*plug*/,
+    std::uint32_t           index,
+    bool                    is_input,
+    clap_audio_port_info_t* info) noexcept {
+    if (index != 0U || info == nullptr) {
+        return false;
+    }
+    *info = {};
+    info->id            = is_input ? 0U : 1U;
+    std::snprintf(info->name, sizeof(info->name), "%s", is_input ? "Stereo In" : "Stereo Out");
+    info->flags         = CLAP_AUDIO_PORT_IS_MAIN;
+    info->channel_count = 2U;
+    info->port_type     = CLAP_PORT_STEREO;
+    info->in_place_pair = is_input ? 1U : 0U;
+    return true;
+}
+
+constexpr clap_plugin_audio_ports_t kAudioPortsExt = {
+    .count = audio_ports_count,
+    .get   = audio_ports_get,
+};
+
+bool plug_init(const clap_plugin_t* /*plug*/) noexcept { return true; }
+
+void plug_destroy(const clap_plugin_t* plug) noexcept {
+    const auto* self = static_cast<BaccanFxClap*>(plug->plugin_data);
+    delete self;
+}
+
+bool plug_activate(
+    const clap_plugin_t* plug,
+    double               sample_rate,
+    std::uint32_t        /*min_frames*/,
+    std::uint32_t        max_frames) noexcept {
+    auto* self = static_cast<BaccanFxClap*>(plug->plugin_data);
+    if (self == nullptr || self->dsp == nullptr) {
+        return false;
+    }
+    self->sample_rate = sample_rate;
+    self->dsp->activate(sample_rate, max_frames);
+    return true;
+}
+
+void plug_deactivate(const clap_plugin_t* /*plug*/) noexcept {}
+bool plug_start_processing(const clap_plugin_t* /*plug*/) noexcept { return true; }
+void plug_stop_processing(const clap_plugin_t* /*plug*/) noexcept {}
+
+void plug_reset(const clap_plugin_t* plug) noexcept {
+    auto* self = static_cast<BaccanFxClap*>(plug->plugin_data);
+    if (self != nullptr && self->dsp != nullptr) {
+        self->dsp->reset();
+    }
+}
+
+clap_process_status plug_process(
+    const clap_plugin_t*  plug,
+    const clap_process_t* process) noexcept {
+    auto* self = static_cast<BaccanFxClap*>(plug->plugin_data);
+    if (self == nullptr || self->dsp == nullptr || process == nullptr) {
+        return CLAP_PROCESS_ERROR;
+    }
+    params_flush(plug, process->in_events, process->out_events);
+
+    const std::uint32_t frames = process->frames_count;
+    if (frames == 0U || process->audio_outputs_count == 0U ||
+        process->audio_outputs[0].data32 == nullptr ||
+        process->audio_outputs[0].channel_count == 0U) {
+        return CLAP_PROCESS_CONTINUE;
+    }
+
+    float* out_l = process->audio_outputs[0].data32[0];
+    float* out_r = (process->audio_outputs[0].channel_count > 1U &&
+                    process->audio_outputs[0].data32[1] != nullptr)
+                       ? process->audio_outputs[0].data32[1]
+                       : out_l;
+
+    const float* in_l = out_l;
+    const float* in_r = out_r;
+    if (process->audio_inputs_count > 0U &&
+        process->audio_inputs[0].data32 != nullptr &&
+        process->audio_inputs[0].channel_count > 0U) {
+        in_l = process->audio_inputs[0].data32[0];
+        in_r = (process->audio_inputs[0].channel_count > 1U &&
+                process->audio_inputs[0].data32[1] != nullptr)
+                   ? process->audio_inputs[0].data32[1]
+                   : in_l;
+    }
+
+    baccan::audio::ProcessContext ctx{};
+    ctx.out_l       = out_l;
+    ctx.out_r       = out_r;
+    ctx.in_l        = in_l;
+    ctx.in_r        = in_r;
+    ctx.nframes     = frames;
+    ctx.sample_rate = self->sample_rate;
+    self->dsp->process(ctx);
+    return CLAP_PROCESS_CONTINUE;
+}
+
+const void* plug_get_extension(const clap_plugin_t* /*plug*/, const char* id) noexcept {
+    if (id == nullptr) {
+        return nullptr;
+    }
+    if (std::strcmp(id, CLAP_EXT_PARAMS) == 0) {
+        return &kParamsExt;
+    }
+    if (std::strcmp(id, CLAP_EXT_AUDIO_PORTS) == 0) {
+        return &kAudioPortsExt;
+    }
+    return nullptr;
+}
+
+void plug_on_main_thread(const clap_plugin_t* /*plug*/) noexcept {}
+
+std::uint32_t factory_get_plugin_count(const clap_plugin_factory_t* /*factory*/) noexcept {
+    return static_cast<std::uint32_t>(kDescriptors.size());
+}
+
+const clap_plugin_descriptor_t* factory_get_plugin_descriptor(
+    const clap_plugin_factory_t* /*factory*/,
+    std::uint32_t                index) noexcept {
+    if (index >= kDescriptors.size()) {
+        return nullptr;
+    }
+    return &kDescriptors[index];
+}
+
+const clap_plugin_t* factory_create_plugin(
+    const clap_plugin_factory_t* /*factory*/,
+    const clap_host_t*           host,
+    const char*                  plugin_id) noexcept {
+    if (host == nullptr || plugin_id == nullptr) {
+        return nullptr;
+    }
+    const clap_plugin_descriptor_t* desc = nullptr;
+    baccan::audio::AudioDevice* raw_dsp = nullptr;
+    if (std::strcmp(plugin_id, "baccan.reverb.clap") == 0) {
+        desc = &kDescriptors[0];
+        raw_dsp = new (std::nothrow) baccan::audio::BuiltinReverb("baccan.reverb", "Baccan Reverb Pro");
+    } else if (std::strcmp(plugin_id, "baccan.delay.clap") == 0) {
+        desc = &kDescriptors[1];
+        raw_dsp = new (std::nothrow) baccan::audio::BuiltinDelay("baccan.delay", "Baccan Delay Pro");
+    } else if (std::strcmp(plugin_id, "baccan.chorus.clap") == 0) {
+        desc = &kDescriptors[2];
+        raw_dsp = new (std::nothrow) baccan::fx::BaccanChorus();
+    } else if (std::strcmp(plugin_id, "baccan.eq3.clap") == 0) {
+        desc = &kDescriptors[3];
+        raw_dsp = new (std::nothrow) baccan::fx::BaccanEq3();
+    } else if (std::strcmp(plugin_id, "baccan.compressor.clap") == 0) {
+        desc = &kDescriptors[4];
+        raw_dsp = new (std::nothrow) baccan::fx::BaccanCompressor();
+    } else {
+        return nullptr;
+    }
+    if (raw_dsp == nullptr) {
+        return nullptr;
+    }
+
+    auto* inst = new (std::nothrow) BaccanFxClap();
+    if (inst == nullptr) {
+        delete raw_dsp;
+        return nullptr;
+    }
+    inst->host                   = host;
+    inst->dsp.reset(raw_dsp);
+    inst->plugin.desc            = desc;
+    inst->plugin.plugin_data     = inst;
+    inst->plugin.init            = plug_init;
+    inst->plugin.destroy         = plug_destroy;
+    inst->plugin.activate        = plug_activate;
+    inst->plugin.deactivate      = plug_deactivate;
+    inst->plugin.start_processing = plug_start_processing;
+    inst->plugin.stop_processing = plug_stop_processing;
+    inst->plugin.reset           = plug_reset;
+    inst->plugin.process         = plug_process;
+    inst->plugin.get_extension   = plug_get_extension;
+    inst->plugin.on_main_thread  = plug_on_main_thread;
+    return &inst->plugin;
+}
+
+constexpr clap_plugin_factory_t kFactory = {
+    .get_plugin_count      = factory_get_plugin_count,
+    .get_plugin_descriptor = factory_get_plugin_descriptor,
+    .create_plugin         = factory_create_plugin,
+};
+
+bool entry_init(const char* /*path*/) noexcept { return true; }
+void entry_deinit() noexcept {}
+const void* entry_get_factory(const char* factory_id) noexcept {
+    if (factory_id != nullptr && std::strcmp(factory_id, CLAP_PLUGIN_FACTORY_ID) == 0) {
+        return &kFactory;
+    }
+    return nullptr;
+}
+
+} // namespace
+
+extern "C" CLAP_EXPORT const clap_plugin_entry_t clap_entry = {
+    .clap_version = CLAP_VERSION,
+    .init         = entry_init,
+    .deinit       = entry_deinit,
+    .get_factory  = entry_get_factory,
+};
