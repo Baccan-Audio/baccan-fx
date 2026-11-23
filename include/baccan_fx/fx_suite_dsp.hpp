@@ -494,11 +494,16 @@ public:
         return true;
     }
 
+    /// External sidechain: when the host passes a key signal, the detector listens to it instead of
+    /// the input (the gain reduction is still applied to the input).
+    [[nodiscard]] bool supports_sidechain() const noexcept override { return true; }
+
     void process(const audio::ProcessContext& ctx) noexcept override {
         if (ctx.out_l == nullptr || ctx.out_r == nullptr || ctx.nframes == 0) {
             return;
         }
         const auto sr = static_cast<float>(ctx.sample_rate > 1000.0 ? ctx.sample_rate : sample_rate_);
+        const bool keyed = ctx.sidechain_l != nullptr && ctx.sidechain_r != nullptr;
         const float thresh_db  = -48.0F + 48.0F * params_[ThresholdDb].load(std::memory_order_relaxed);
         const float ratio_n    = params_[Ratio].load(std::memory_order_relaxed);
         const float ratio      = 1.0F + 19.0F * (ratio_n * ratio_n);
@@ -518,7 +523,9 @@ public:
             const float in_l = ctx.in_l != nullptr ? ctx.in_l[i] : ctx.out_l[i];
             const float in_r = ctx.in_r != nullptr ? ctx.in_r[i] : ctx.out_r[i];
 
-            const float peak   = std::max({std::abs(in_l), std::abs(in_r), 1e-5F});
+            const float peak = keyed ? std::max({std::abs(ctx.sidechain_l[i]),
+                                                 std::abs(ctx.sidechain_r[i]), 1e-5F})
+                                     : std::max({std::abs(in_l), std::abs(in_r), 1e-5F});
             const float det_db = 20.0F * std::log10(peak);
 
             if (det_db > env_db_) {

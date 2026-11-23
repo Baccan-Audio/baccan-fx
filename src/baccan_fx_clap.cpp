@@ -227,16 +227,35 @@ constexpr clap_plugin_params_t kParamsExt = {
     .flush         = params_flush,
 };
 
-std::uint32_t audio_ports_count(const clap_plugin_t* /*plug*/, bool /*is_input*/) noexcept {
-    return 1U;
+// Effects that listen to a sidechain key (baccan.compressor) declare a second, non-main input port.
+bool has_sidechain_port(const clap_plugin_t* plug) noexcept {
+    const auto* self = static_cast<const BaccanFxClap*>(plug->plugin_data);
+    return self != nullptr && self->dsp != nullptr && self->dsp->supports_sidechain();
+}
+
+std::uint32_t audio_ports_count(const clap_plugin_t* plug, bool is_input) noexcept {
+    return (is_input && has_sidechain_port(plug)) ? 2U : 1U;
 }
 
 bool audio_ports_get(
-    const clap_plugin_t*    /*plug*/,
+    const clap_plugin_t*    plug,
     std::uint32_t           index,
     bool                    is_input,
     clap_audio_port_info_t* info) noexcept {
-    if (index != 0U || info == nullptr) {
+    if (info == nullptr) {
+        return false;
+    }
+    if (index == 1U && is_input && has_sidechain_port(plug)) {
+        *info = {};
+        info->id            = 2U;
+        std::snprintf(info->name, sizeof(info->name), "%s", "Sidechain");
+        info->flags         = 0U; // not a main port
+        info->channel_count = 2U;
+        info->port_type     = CLAP_PORT_STEREO;
+        info->in_place_pair = CLAP_INVALID_ID;
+        return true;
+    }
+    if (index != 0U) {
         return false;
     }
     *info = {};
@@ -327,6 +346,15 @@ clap_process_status plug_process(
     ctx.in_r        = in_r;
     ctx.nframes     = frames;
     ctx.sample_rate = self->sample_rate;
+    // Second input port = sidechain key (M24)
+    if (self->dsp->supports_sidechain() && process->audio_inputs_count > 1U &&
+        process->audio_inputs[1].data32 != nullptr && process->audio_inputs[1].channel_count > 0U) {
+        ctx.sidechain_l = process->audio_inputs[1].data32[0];
+        ctx.sidechain_r = (process->audio_inputs[1].channel_count > 1U &&
+                           process->audio_inputs[1].data32[1] != nullptr)
+                              ? process->audio_inputs[1].data32[1]
+                              : ctx.sidechain_l;
+    }
     self->dsp->process(ctx);
     return CLAP_PROCESS_CONTINUE;
 }
