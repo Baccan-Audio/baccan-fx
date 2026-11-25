@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(baccan-fx
     VERSION 0.1.5
-    DESCRIPTION "Baccan First-Party Audio Effect Suite (Reverb Pro, Delay Pro, Chorus, 3-Band EQ, Bus Compressor)"
+    DESCRIPTION "Baccan First-Party Audio Effect Suite (Reverb Pro, Delay Pro, Chorus, Equalizer, Voice, Bus Compressor, analyzers)"
     HOMEPAGE_URL "https://github.com/baccan-audio/baccan-fx"
     LANGUAGES CXX)
 
@@ -11,10 +11,13 @@ target_include_directories(baccan_fx_headers INTERFACE "${CMAKE_CURRENT_SOURCE_D
 add_library(baccan::fx_headers ALIAS baccan_fx_headers)
 
 if(TARGET baccan_audio AND TARGET baccan::clap_headers)
+    # basic_synth.cpp: builtin_reverb.cpp holds the host's device factory, which creates it.
     add_library(baccan_fx_clap MODULE
         src/baccan_fx_clap.cpp
+        "${CMAKE_SOURCE_DIR}/src/audio/devices/basic_synth.cpp"
         "${CMAKE_SOURCE_DIR}/src/audio/devices/builtin_delay.cpp"
         "${CMAKE_SOURCE_DIR}/src/audio/devices/builtin_reverb.cpp")
+    target_link_options(baccan_fx_clap PRIVATE "LINKER:--no-undefined") # fail here, not at load time
     target_include_directories(baccan_fx_clap PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
         "${CMAKE_SOURCE_DIR}/plugins/baccan-synth/include"
@@ -26,4 +29,22 @@ if(TARGET baccan_audio AND TARGET baccan::clap_headers)
         OUTPUT_NAME "baccan-fx"
         SUFFIX ".clap"
         LIBRARY_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/plugins")
+endif()
+
+# Dear ImGui editors of the analyzers (Spectrum, Scope, Vectorscope, Meter), the equalizer and the
+# voice processor. Linked into the application, whose ImGui context draws them.
+if(TARGET baccan::imgui)
+    add_library(baccan_fx_ui STATIC
+        src/analyzer_ui.cpp
+        src/eq_ui.cpp
+        src/voice_ui.cpp
+        src/meter_ui.cpp
+        src/scope_ui.cpp
+        src/spectrum_ui.cpp
+        src/vectorscope_ui.cpp)
+    target_include_directories(baccan_fx_ui PUBLIC
+        "${CMAKE_CURRENT_SOURCE_DIR}/include"
+        "${CMAKE_SOURCE_DIR}/src")
+    target_link_libraries(baccan_fx_ui PUBLIC baccan::imgui PRIVATE baccan::warnings)
+    add_library(baccan::fx_ui ALIAS baccan_fx_ui)
 endif()

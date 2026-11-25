@@ -2,16 +2,18 @@
 // Copyright (c) 2026 Daino Selvatico
 //
 // Standalone CLAP 1.2.2 entry point for Baccan FX Suite (baccan-fx.clap)
-// Exposes 5 first-party effects:
+// Exposes 6 first-party effects:
 //   0: baccan.reverb.clap     (Baccan Reverb Pro)
 //   1: baccan.delay.clap      (Baccan Delay Pro)
 //   2: baccan.chorus.clap     (Baccan Stereo Chorus)
-//   3: baccan.eq3.clap        (Baccan 3-Band EQ & Drive)
+//   3: baccan.eq3.clap        (Baccan Equalizer)
 //   4: baccan.compressor.clap (Baccan Bus Compressor & Limiter)
+//   5: baccan.voice.clap      (Baccan Voice: de-plosive, de-esser and voice chain)
 
 #include "audio/devices/builtin_delay.hpp"
 #include "audio/devices/builtin_reverb.hpp"
 #include "baccan_fx/fx_suite_dsp.hpp"
+#include "baccan_fx/voice.hpp"
 
 #include <clap/clap.h>
 
@@ -49,6 +51,12 @@ constexpr const char* const kFeaturesEq[] = {
     CLAP_PLUGIN_FEATURE_STEREO,
     nullptr,
 };
+constexpr const char* const kFeaturesVoice[] = {
+    CLAP_PLUGIN_FEATURE_AUDIO_EFFECT,
+    CLAP_PLUGIN_FEATURE_DEESSER,
+    CLAP_PLUGIN_FEATURE_STEREO,
+    nullptr,
+};
 constexpr const char* const kFeaturesComp[] = {
     CLAP_PLUGIN_FEATURE_AUDIO_EFFECT,
     CLAP_PLUGIN_FEATURE_COMPRESSOR,
@@ -56,7 +64,7 @@ constexpr const char* const kFeaturesComp[] = {
     nullptr,
 };
 
-constexpr std::array<clap_plugin_descriptor_t, 5> kDescriptors = {{
+constexpr std::array<clap_plugin_descriptor_t, 6> kDescriptors = {{
     {
         .clap_version = CLAP_VERSION,
         .id           = "baccan.reverb.clap",
@@ -96,13 +104,13 @@ constexpr std::array<clap_plugin_descriptor_t, 5> kDescriptors = {{
     {
         .clap_version = CLAP_VERSION,
         .id           = "baccan.eq3.clap",
-        .name         = "Baccan 3-Band EQ & Drive",
+        .name         = "Baccan Equalizer",
         .vendor       = "Baccan Audio",
         .url          = "https://github.com/baccan-audio/baccan-fx",
         .manual_url   = "https://github.com/baccan-audio/baccan-fx",
         .support_url  = "https://github.com/baccan-audio/baccan-fx/issues",
         .version      = "0.1.5",
-        .description  = "Low shelf, Mid bell, High shelf equalizer with soft-clip saturation",
+        .description  = "3-band tone section, six parametric bands and soft-clip saturation",
         .features     = kFeaturesEq,
     },
     {
@@ -116,6 +124,18 @@ constexpr std::array<clap_plugin_descriptor_t, 5> kDescriptors = {{
         .version      = "0.1.5",
         .description  = "RMS/Peak dynamics processor with parallel mix",
         .features     = kFeaturesComp,
+    },
+    {
+        .clap_version = CLAP_VERSION,
+        .id           = "baccan.voice.clap",
+        .name         = "Baccan Voice",
+        .vendor       = "Baccan Audio",
+        .url          = "https://github.com/baccan-audio/baccan-fx",
+        .manual_url   = "https://github.com/baccan-audio/baccan-fx",
+        .support_url  = "https://github.com/baccan-audio/baccan-fx/issues",
+        .version      = "0.1.5",
+        .description  = "Voice chain with dynamic de-plosive and de-esser, gate, compressor and tone",
+        .features     = kFeaturesVoice,
     },
 }};
 
@@ -359,9 +379,22 @@ clap_process_status plug_process(
     return CLAP_PROCESS_CONTINUE;
 }
 
+// The voice processor looks ahead, so the host has to compensate for its delay.
+std::uint32_t latency_get(const clap_plugin_t* plug) noexcept {
+    const auto* self = static_cast<const BaccanFxClap*>(plug->plugin_data);
+    return (self != nullptr && self->dsp != nullptr) ? self->dsp->latency_samples() : 0U;
+}
+
+constexpr clap_plugin_latency_t kLatencyExt = {
+    .get = latency_get,
+};
+
 const void* plug_get_extension(const clap_plugin_t* /*plug*/, const char* id) noexcept {
     if (id == nullptr) {
         return nullptr;
+    }
+    if (std::strcmp(id, CLAP_EXT_LATENCY) == 0) {
+        return &kLatencyExt;
     }
     if (std::strcmp(id, CLAP_EXT_PARAMS) == 0) {
         return &kParamsExt;
@@ -411,6 +444,9 @@ const clap_plugin_t* factory_create_plugin(
     } else if (std::strcmp(plugin_id, "baccan.compressor.clap") == 0) {
         desc = &kDescriptors[4];
         raw_dsp = new (std::nothrow) baccan::fx::BaccanCompressor();
+    } else if (std::strcmp(plugin_id, "baccan.voice.clap") == 0) {
+        desc = &kDescriptors[5];
+        raw_dsp = new (std::nothrow) baccan::fx::BaccanVoice();
     } else {
         return nullptr;
     }
