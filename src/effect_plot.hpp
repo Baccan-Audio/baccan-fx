@@ -67,7 +67,7 @@ inline void grid(ImDrawList* dl, const Plot& p, float db_step, float scale) {
         for (int m = 1; m <= 9; ++m) {
             const float f = decade * static_cast<float>(m);
             if (f > kFmin && f < kFmax) {
-                dl->AddLine(ImVec2(p.x(f), p.a.y), ImVec2(p.x(f), p.b.y), m == 1 ? kGridStrong : kGrid);
+                dl->AddLine(ImVec2(p.x(f), p.a.y), ImVec2(p.x(f), p.b.y), m == 1 ? kGridStrong() : kGrid());
             }
         }
     }
@@ -77,12 +77,12 @@ inline void grid(ImDrawList* dl, const Plot& p, float db_step, float scale) {
     }
     for (float db = std::ceil(p.db_bottom / step) * step; db <= p.db_top + 0.01F; db += step) {
         const float y = p.y(db);
-        dl->AddLine(ImVec2(p.a.x, y), ImVec2(p.b.x, y), std::fabs(db) < 0.01F ? IM_COL32(255, 255, 255, 60) : kGrid);
+        dl->AddLine(ImVec2(p.a.x, y), ImVec2(p.b.x, y), std::fabs(db) < 0.01F ? widgets::ink(60) : kGrid());
         char t[16];
         std::snprintf(t, sizeof(t), std::fabs(db) < 0.01F ? "0 dB" : "%+.0f", static_cast<double>(db));
         const float text_y = std::clamp(y - font * 0.5F, p.a.y, p.b.y - font);
         if (std::fabs(text_y - (y - font * 0.5F)) < font * 0.4F) {
-            widgets::text_right(dl, p.b.x + scale_margin(scale), text_y, kLabel, t);
+            widgets::text_right(dl, p.b.x + scale_margin(scale), text_y, kLabel(), t);
         }
     }
     float used = -1e9F;
@@ -96,7 +96,7 @@ inline void grid(ImDrawList* dl, const Plot& p, float db_step, float scale) {
         const float x = p.x(label.hz) - tw * 0.5F;
         if (x > used + 8.0F * scale && x > p.a.x && x + tw < p.b.x) {
             used = x + tw;
-            dl->AddText(ImVec2(x, p.b.y - font - 1.0F * scale), kLabel, label.text);
+            dl->AddText(ImVec2(x, p.b.y - font - 1.0F * scale), kLabel(), label.text);
         }
     }
 }
@@ -185,14 +185,14 @@ inline void fill_to_zero(ImDrawList* dl, const Plot& p, const std::vector<ImVec2
 inline void node(ImDrawList* dl, ImVec2 at, float radius, ImU32 colour, const char* label, bool enabled,
                  bool highlighted) {
     if (highlighted) {
-        dl->AddCircle(at, radius + 3.5F, IM_COL32(255, 255, 255, 190), 0, 1.5F);
+        dl->AddCircle(at, radius + 3.5F, widgets::ink(190), 0, 1.5F);
     }
     if (enabled) {
         dl->AddCircleFilled(at, radius, colour);
         widgets::text_centred(dl, ImVec2(at.x - radius, at.y - radius), ImVec2(at.x + radius, at.y + radius),
-                              IM_COL32(12, 12, 14, 255), label);
+                              widgets::themed(IM_COL32(12, 12, 14, 255), widgets::text_on(colour)), label);
     } else {
-        dl->AddCircleFilled(at, radius, IM_COL32(12, 13, 16, 200));
+        dl->AddCircleFilled(at, radius, with_alpha(kBg(), 200.0F / 255.0F));
         dl->AddCircle(at, radius, with_alpha(colour, 0.55F), 0, 1.5F);
         widgets::text_centred(dl, ImVec2(at.x - radius, at.y - radius), ImVec2(at.x + radius, at.y + radius),
                               with_alpha(colour, 0.75F), label);

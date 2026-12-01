@@ -101,7 +101,7 @@ void meter_line(ImDrawList* dl, ImVec2 pos, float width, const std::vector<float
         std::snprintf(text, sizeof(text), "Pk %s / %s   RMS %s / %s   Corr %s", a, b, c, d, corr);
     }
     dl->PushClipRect(pos, ImVec2(pos.x + width, pos.y + ImGui::GetFontSize() * 1.5F), true);
-    dl->AddText(pos, kLabel, text);
+    dl->AddText(pos, kLabel(), text);
     dl->PopClipRect();
 }
 
@@ -161,7 +161,7 @@ void draw_scope_editor(const BaccanScope& dev, ImVec2 size, const ParamSetter& s
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const ImVec2 plot(total.x, std::max(60.0F * scale, total.y - meter_h - overview_h - gap));
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(origin, ImVec2(origin.x + plot.x, origin.y + plot.y), kBg, 8.0F * scale);
+    dl->AddRectFilled(origin, ImVec2(origin.x + plot.x, origin.y + plot.y), kBg(), 8.0F * scale);
     ImGui::InvisibleButton("##scope_plot", plot);
     const bool hovered = ImGui::IsItemHovered();
     const bool active = ImGui::IsItemActive();
@@ -206,7 +206,7 @@ void draw_scope_editor(const BaccanScope& dev, ImVec2 size, const ParamSetter& s
         l.resize(have);
         r.resize(have);
         if (have < 64) {
-            text_centred(dl, p0, p1, kLabel, freeze ? "Frozen: waiting for a sound to hold..." : kWaiting);
+            text_centred(dl, p0, p1, kLabel(), freeze ? "Frozen: waiting for a sound to hold..." : kWaiting);
             ImGui::Dummy(ImVec2(0.0F, meter_h));
             return;
         }
@@ -244,14 +244,14 @@ void draw_scope_editor(const BaccanScope& dev, ImVec2 size, const ParamSetter& s
         const float cy = 0.5F * (p0.y + p1.y);
         const float half = 0.5F * std::min(p1.x - p0.x, p1.y - p0.y) * 0.92F;
         const float d = half * 0.7071F;
-        dl->AddCircle(ImVec2(cx, cy), half, kGridStrong, 64, 1.0F);
-        dl->AddCircle(ImVec2(cx, cy), half * 0.5F, kGrid, 48, 1.0F);
-        dl->AddLine(ImVec2(cx - half, cy), ImVec2(cx + half, cy), kGrid);
-        dl->AddLine(ImVec2(cx, cy - half), ImVec2(cx, cy + half), kGrid);
-        dl->AddLine(ImVec2(cx - d, cy - d), ImVec2(cx + d, cy + d), kGrid); // the left channel's axis
-        dl->AddLine(ImVec2(cx - d, cy + d), ImVec2(cx + d, cy - d), kGrid); // the right channel's axis
-        dl->AddText(ImVec2(cx - d - 14.0F * scale, cy - d - 14.0F * scale), kLabel, "L");
-        dl->AddText(ImVec2(cx + d + 6.0F * scale, cy - d - 14.0F * scale), kLabel, "R");
+        dl->AddCircle(ImVec2(cx, cy), half, kGridStrong(), 64, 1.0F);
+        dl->AddCircle(ImVec2(cx, cy), half * 0.5F, kGrid(), 48, 1.0F);
+        dl->AddLine(ImVec2(cx - half, cy), ImVec2(cx + half, cy), kGrid());
+        dl->AddLine(ImVec2(cx, cy - half), ImVec2(cx, cy + half), kGrid());
+        dl->AddLine(ImVec2(cx - d, cy - d), ImVec2(cx + d, cy + d), kGrid()); // the left channel's axis
+        dl->AddLine(ImVec2(cx - d, cy + d), ImVec2(cx + d, cy - d), kGrid()); // the right channel's axis
+        dl->AddText(ImVec2(cx - d - 14.0F * scale, cy - d - 14.0F * scale), kLabel(), "L");
+        dl->AddText(ImVec2(cx + d + 6.0F * scale, cy - d - 14.0F * scale), kLabel(), "R");
         const std::size_t first = frozen ? start : 0;
         const std::size_t last = frozen ? start + len : l.size();
         std::vector<std::array<float, 2>> pts;
@@ -273,7 +273,7 @@ void draw_scope_editor(const BaccanScope& dev, ImVec2 size, const ParamSetter& s
                                    : tr.frames[(tr.head + ScopeTrail::kFrames - static_cast<std::size_t>(age)) %
                                                ScopeTrail::kFrames];
             const float alpha = age == 0 ? 0.85F : 0.45F * (1.0F - static_cast<float>(age) / static_cast<float>(keep));
-            const ImU32 col = with_alpha(age == 0 ? kAmberHi : kAmber, alpha);
+            const ImU32 col = with_alpha(age == 0 ? kAmberHi() : kAmber(), alpha);
             for (std::size_t i = 1; i < f.size(); ++i) {
                 const ImVec2 q0(cx + std::clamp(f[i - 1][0], -1.2F, 1.2F) * half,
                                 cy - std::clamp(f[i - 1][1], -1.2F, 1.2F) * half);
@@ -287,21 +287,21 @@ void draw_scope_editor(const BaccanScope& dev, ImVec2 size, const ParamSetter& s
         const float half = 0.5F * (p1.y - p0.y);
         for (int i = -4; i <= 4; ++i) { // horizontal divisions
             const float y = cy - static_cast<float>(i) / 4.0F * half;
-            dl->AddLine(ImVec2(p0.x, y), ImVec2(p1.x, y), i == 0 ? kGridStrong : kGrid);
+            dl->AddLine(ImVec2(p0.x, y), ImVec2(p1.x, y), i == 0 ? kGridStrong() : kGrid());
         }
         for (int i = 1; i < 10; ++i) { // time divisions
             const float x = p0.x + static_cast<float>(i) / 10.0F * (p1.x - p0.x);
-            dl->AddLine(ImVec2(x, p0.y), ImVec2(x, p1.y), kGrid);
+            dl->AddLine(ImVec2(x, p0.y), ImVec2(x, p1.y), kGrid());
         }
-        const ImU32 second = mode == ScopeMode::MidSide ? kTeal : kSea;
+        const ImU32 second = mode == ScopeMode::MidSide ? kTeal() : kSea();
         trace(dl, p0, p1, b, start, len, gain, with_alpha(second, 0.85F), 1.3F * scale, scale);
-        trace(dl, p0, p1, a, start, len, gain, kAmberHi, 1.6F * scale, scale);
+        trace(dl, p0, p1, a, start, len, gain, kAmberHi(), 1.6F * scale, scale);
         if (trig != ScopeTrigger::Off && !frozen) { // trigger level marker
             const float y = cy - std::clamp(level, -1.0F, 1.0F) * half;
             dl->AddTriangleFilled(ImVec2(p0.x, y - 5.0F * scale), ImVec2(p0.x, y + 5.0F * scale),
-                                  ImVec2(p0.x + 8.0F * scale, y), with_alpha(kAmber, 0.9F));
+                                  ImVec2(p0.x + 8.0F * scale, y), with_alpha(kAmber(), 0.9F));
         }
-        dl->AddText(ImVec2(p0.x + 12.0F * scale, p0.y + 2.0F), kAmberHi, mode == ScopeMode::MidSide ? "M" : "L");
+        dl->AddText(ImVec2(p0.x + 12.0F * scale, p0.y + 2.0F), kAmberHi(), mode == ScopeMode::MidSide ? "M" : "L");
         dl->AddText(ImVec2(p0.x + 28.0F * scale, p0.y + 2.0F), second, mode == ScopeMode::MidSide ? "S" : "R");
 
         const float text_y = p1.y - ImGui::GetFontSize() - 2.0F;
@@ -310,15 +310,15 @@ void draw_scope_editor(const BaccanScope& dev, ImVec2 size, const ParamSetter& s
             const double to_ms = 1000.0 / sr;
             std::snprintf(t, sizeof(t), "%.1f ms",
                           -static_cast<double>(cap.size() - start) * to_ms);
-            dl->AddText(ImVec2(p0.x + 4.0F, text_y), kLabel, t);
+            dl->AddText(ImVec2(p0.x + 4.0F, text_y), kLabel(), t);
             std::snprintf(t, sizeof(t), "%.1f ms wide", static_cast<double>(window) * to_ms);
-            text_centred(dl, ImVec2(p0.x, text_y), ImVec2(p1.x, p1.y - 2.0F), kLabel, t);
+            text_centred(dl, ImVec2(p0.x, text_y), ImVec2(p1.x, p1.y - 2.0F), kLabel(), t);
             const std::size_t after = cap.size() - std::min(cap.size(), start + len);
             std::snprintf(t, sizeof(t), after == 0 ? "end" : "%.1f ms", -static_cast<double>(after) * to_ms);
-            text_right(dl, p1.x - 4.0F, text_y, kLabel, t);
+            text_right(dl, p1.x - 4.0F, text_y, kLabel(), t);
         } else {
             std::snprintf(t, sizeof(t), "%.1f ms", static_cast<double>(time_ms));
-            text_right(dl, p1.x - 4.0F, text_y, kLabel, t);
+            text_right(dl, p1.x - 4.0F, text_y, kLabel(), t);
         }
     }
     dl->PopClipRect();
@@ -328,8 +328,8 @@ void draw_scope_editor(const BaccanScope& dev, ImVec2 size, const ParamSetter& s
         const ImVec2 ts = ImGui::CalcTextSize(badge);
         const ImVec2 b1(p1.x - 2.0F, p0.y + ts.y + 8.0F * scale);
         const ImVec2 b0(b1.x - ts.x - 14.0F * scale, p0.y + 2.0F);
-        dl->AddRectFilled(b0, b1, with_alpha(kSea, 0.9F), 4.0F * scale);
-        text_centred(dl, b0, b1, IM_COL32(6, 12, 24, 255), badge);
+        dl->AddRectFilled(b0, b1, with_alpha(kSea(), 0.9F), 4.0F * scale);
+        text_centred(dl, b0, b1, themed(IM_COL32(6, 12, 24, 255), text_on(kSea())), badge);
         const ImVec2 m = ImGui::GetIO().MousePos;
         if (hovered && !xy && !active && m.x >= p0.x && m.x <= p1.x && len > 1) {
             const auto i = start + static_cast<std::size_t>((m.x - p0.x) / (p1.x - p0.x) * static_cast<float>(len - 1));
@@ -337,11 +337,11 @@ void draw_scope_editor(const BaccanScope& dev, ImVec2 size, const ParamSetter& s
             std::snprintf(text, sizeof(text), "%.2f ms   %s %+.3f   %s %+.3f",
                           -static_cast<double>(cap.size() - i) * 1000.0 / sr, mode == ScopeMode::MidSide ? "M" : "L",
                           static_cast<double>(a[i]), mode == ScopeMode::MidSide ? "S" : "R", static_cast<double>(b[i]));
-            dl->AddLine(ImVec2(m.x, p0.y), ImVec2(m.x, p1.y), IM_COL32(255, 255, 255, 50));
+            dl->AddLine(ImVec2(m.x, p0.y), ImVec2(m.x, p1.y), ink(50));
             readout(dl, p0, p1, m, text, scale);
         }
     } else if (freeze) {
-        text_centred(dl, p0, ImVec2(p1.x, p0.y + 40.0F * scale), kSea, "Frozen: waiting for a sound to hold...");
+        text_centred(dl, p0, ImVec2(p1.x, p0.y + 40.0F * scale), kSea(), "Frozen: waiting for a sound to hold...");
     }
 
     // ---- overview of the whole capture: click or drag to move the view ----------------------------
@@ -349,19 +349,19 @@ void draw_scope_editor(const BaccanScope& dev, ImVec2 size, const ParamSetter& s
         ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + plot.y + gap));
         const ImVec2 o0 = ImGui::GetCursorScreenPos();
         const ImVec2 o1(o0.x + total.x, o0.y + overview_h);
-        dl->AddRectFilled(o0, o1, kBg, 5.0F * scale);
+        dl->AddRectFilled(o0, o1, kBg(), 5.0F * scale);
         ImGui::InvisibleButton("##scope_overview", ImVec2(total.x, overview_h));
         const float x0 = o0.x + 10.0F * scale;
         const float x1 = o1.x - 10.0F * scale;
-        trace(dl, ImVec2(x0, o0.y + 2.0F), ImVec2(x1, o1.y - 2.0F), a, 0, a.size(), gain, with_alpha(kAmber, 0.65F),
+        trace(dl, ImVec2(x0, o0.y + 2.0F), ImVec2(x1, o1.y - 2.0F), a, 0, a.size(), gain, with_alpha(kAmber(), 0.65F),
               1.0F, scale);
         const auto x_of = [&](std::size_t i) {
             return x0 + static_cast<float>(i) / static_cast<float>(std::max<std::size_t>(1, a.size())) * (x1 - x0);
         };
         const float va = x_of(start);
         const float vb = std::max(va + 3.0F, x_of(start + len));
-        dl->AddRectFilled(ImVec2(va, o0.y + 1.0F), ImVec2(vb, o1.y - 1.0F), with_alpha(kSea, 0.22F), 3.0F);
-        dl->AddRect(ImVec2(va, o0.y + 1.0F), ImVec2(vb, o1.y - 1.0F), kSea, 3.0F);
+        dl->AddRectFilled(ImVec2(va, o0.y + 1.0F), ImVec2(vb, o1.y - 1.0F), with_alpha(kSea(), 0.22F), 3.0F);
+        dl->AddRect(ImVec2(va, o0.y + 1.0F), ImVec2(vb, o1.y - 1.0F), kSea(), 3.0F);
         if (ImGui::IsItemActive()) {
             const float t = std::clamp((ImGui::GetIO().MousePos.x - x0) / std::max(1.0F, x1 - x0), 0.0F, 1.0F);
             const double wanted = static_cast<double>(t) * static_cast<double>(cap.size()) - 0.5 * static_cast<double>(len);

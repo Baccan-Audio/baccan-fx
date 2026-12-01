@@ -19,9 +19,12 @@ First-party audio effects suite for **Baccan Studio** (and standalone **CLAP 1.2
    - High-pass and Low / Mid / High tone section (parameters 0..6, unchanged), six parametric bands (bell, shelves, 12 / 24 dB/oct cuts, notch; off by default), soft-clip Drive and Output Trim
    - Editor: response curve over the live spectrum, draggable nodes
    - 10 factory presets: *Flat Reference*, *Warm Bass & Air*, *Synth Lead Presence*, *Lo-Fi Telephone Filter*, *Voice - Clarity*, *Voice - Rumble and Mud*, *Voice - Tame Sibilance*, *Mains Hum 50 Hz*, *De-Harsh*, *Master - Gentle Smile*
-5. **Baccan Bus Compressor & Limiter** (`baccan.compressor` / `baccan.compressor.clap`)
-   - Feed-forward stereo-linked dynamics processor with Attack, Release, Threshold, Ratio (1:1..20:1), Makeup Gain, and Parallel Mix
-   - 4 factory presets: *Gentle Bus Glue*, *Punchy Drum Smash*, *Parallel New York Comp*, *Brickwall Peak Limiter*
+5. **Baccan Bus Compressor** (`baccan.compressor` / `baccan.compressor.clap`)
+   - Feed-forward stereo-linked peak compressor (hard knee) with Attack, Release, Threshold, Ratio (1:1..20:1), Makeup Gain and Parallel Mix, then an optional **soft limiter**: a tanh saturation that rounds peaks off. It is **not** a look-ahead brickwall limiter: it has no ceiling, no look-ahead and no latency, and it acts at every level (about -0.7 dB at -6 dBFS)
+   - External sidechain: the detector can follow another track (the key)
+   - Editor: a five-second history of input and output level with the gain reduction hanging from the top (the compressor's in red, the soft limiter's in violet), the transfer curve with the live operating point and draggable threshold (the knee) and ratio (the ring), meters with peak hold for input, compressor reduction, limiter reduction and output, the deepest reductions since a reset, and the output's peak, true peak and loudness (momentary, short-term). The readings are also `analyzer_read` over MCP and `baccan_ctl.py readings`
+   - Telemetry: the audio thread sums 2.5 ms slices into a wait-free ring and publishes its output on a `SignalTap`; the output is bit-identical to the processor before the editor (`tests/audio/test_compressor_telemetry.cpp`)
+   - 4 factory presets: *Gentle Master Bus Glue*, *Punchy Synth & Drum*, *NY Parallel Crush*, *Brickwall Safety Limiter* (the name is kept for compatibility; it is the compressor at 20:1 with the soft limiter, not a brickwall)
 
 6. **Baccan Spectrum** (`baccan.spectrum`)
    - Pass-through FFT analyzer (1k..16k points, Hann window), logarithmic 20 Hz..20 kHz axis, L+R / Mid / Side / Left / Right, release smoothing, peak hold, display slope (0..6 dB/oct) and range; hover shows frequency, note and level

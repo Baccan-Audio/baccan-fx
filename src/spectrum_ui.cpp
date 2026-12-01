@@ -90,7 +90,7 @@ void frequency_labels_below(ImDrawList* dl, const Rect& r, float scale) {
             continue;
         }
         used = x + tw;
-        dl->AddText(ImVec2(x, r.b.y + 2.0F * scale), kLabel, l.text);
+        dl->AddText(ImVec2(x, r.b.y + 2.0F * scale), kLabel(), l.text);
     }
 }
 
@@ -100,21 +100,21 @@ void draw_curve(ImDrawList* dl, const Rect& r, const SpectrumAnalyzer& an, doubl
     const auto db_y = [&](float db) {
         return r.a.y + (kCurveTopDb - std::clamp(db, floor_db, kCurveTopDb)) / (kCurveTopDb - floor_db) * r.h();
     };
-    vertical_frequency_grid(dl, r, kGrid, kGridStrong);
+    vertical_frequency_grid(dl, r, kGrid(), kGridStrong());
     const float line_h = ImGui::GetFontSize() * 1.25F;
     float step = 10.0F;
     while (step / (kCurveTopDb - floor_db) * r.h() < line_h && step < 60.0F) {
         step += 10.0F;
     }
     for (float db = 0.0F; db >= floor_db; db -= step) {
-        dl->AddLine(ImVec2(r.a.x, db_y(db)), ImVec2(r.b.x, db_y(db)), db == 0.0F ? kGridStrong : kGrid);
+        dl->AddLine(ImVec2(r.a.x, db_y(db)), ImVec2(r.b.x, db_y(db)), db == 0.0F ? kGridStrong() : kGrid());
         char t[16];
         std::snprintf(t, sizeof(t), "%.0f", static_cast<double>(db));
         const float y = std::min(db_y(db) - ImGui::GetFontSize() * 0.5F, r.b.y - ImGui::GetFontSize());
-        text_right(dl, r.a.x - 6.0F * scale, y, kLabel, t);
+        text_right(dl, r.a.x - 6.0F * scale, y, kLabel(), t);
     }
     if (!have) {
-        text_centred(dl, r.a, r.b, kLabel, kWaiting);
+        text_centred(dl, r.a, r.b, kLabel(), kWaiting);
         return;
     }
 
@@ -158,13 +158,13 @@ void draw_curve(ImDrawList* dl, const Rect& r, const SpectrumAnalyzer& an, doubl
     for (std::size_t i = 0; i + 1 < line.size(); ++i) { // vertical gradient under the curve
         const float top = std::min(line[i].y, line[i + 1].y);
         dl->AddRectFilledMultiColor(ImVec2(line[i].x, top), ImVec2(line[i + 1].x, r.b.y),
-                                    with_alpha(kAmber, 0.46F), with_alpha(kAmber, 0.46F),
-                                    with_alpha(kAmber, 0.02F), with_alpha(kAmber, 0.02F));
+                                    with_alpha(kAmber(), 0.46F), with_alpha(kAmber(), 0.46F),
+                                    with_alpha(kAmber(), 0.02F), with_alpha(kAmber(), 0.02F));
     }
     if (show_hold) {
-        dl->AddPolyline(peak_line.data(), static_cast<int>(peak_line.size()), kPeak, 1.0F, ImDrawFlags_None);
+        dl->AddPolyline(peak_line.data(), static_cast<int>(peak_line.size()), kPeak(), 1.0F, ImDrawFlags_None);
     }
-    dl->AddPolyline(line.data(), static_cast<int>(line.size()), kAmberHi, 1.6F * scale, ImDrawFlags_None);
+    dl->AddPolyline(line.data(), static_cast<int>(line.size()), kAmberHi(), 1.6F * scale, ImDrawFlags_None);
     dl->PopClipRect();
 
     const ImVec2 m = ImGui::GetIO().MousePos;
@@ -172,8 +172,8 @@ void draw_curve(ImDrawList* dl, const Rect& r, const SpectrumAnalyzer& an, doubl
         const float f = frequency_at((m.x - r.a.x) / r.w());
         const auto bi = static_cast<std::size_t>(std::clamp(f / bin_hz + 0.5F, 0.0F, static_cast<float>(bins - 1)));
         const float db = sm[bi];
-        dl->AddLine(ImVec2(m.x, r.a.y), ImVec2(m.x, r.b.y), IM_COL32(255, 255, 255, 60));
-        dl->AddCircleFilled(ImVec2(m.x, db_y(db)), 3.5F * scale, kAmberHi);
+        dl->AddLine(ImVec2(m.x, r.a.y), ImVec2(m.x, r.b.y), ink(60));
+        dl->AddCircleFilled(ImVec2(m.x, db_y(db)), 3.5F * scale, kAmberHi());
         char freq[24];
         char note[16];
         char level[16];
@@ -219,6 +219,10 @@ const std::array<ImU32, kColours>& colour_map() {
     }();
     return map;
 }
+
+/// The colour map is dark in both themes, so the lines and text drawn over it stay light.
+ImU32 on_map(int alpha) { return IM_COL32(255, 255, 255, alpha); }
+constexpr ImU32 kMapLabel = IM_COL32(138, 144, 156, 255);
 
 int colour_index(float db, float floor_db) {
     const float t = (db - floor_db) / (kMapTopDb - floor_db);
@@ -310,8 +314,8 @@ void spectrogram_readout(ImDrawList* dl, const Rect& r, const SpectrogramAnalyze
     std::snprintf(text, sizeof(text), "%s   %s   -%.2f s   %s dB", freq, note_name(hz, note, sizeof(note)),
                   static_cast<double>(age) * sg.column_seconds(),
                   db_text(db <= -190.0F ? -200.0F : db, level, sizeof(level)));
-    dl->AddLine(ImVec2(m.x, r.a.y), ImVec2(m.x, r.b.y), IM_COL32(255, 255, 255, 50));
-    dl->AddLine(ImVec2(r.a.x, m.y), ImVec2(r.b.x, m.y), IM_COL32(255, 255, 255, 50));
+    dl->AddLine(ImVec2(m.x, r.a.y), ImVec2(m.x, r.b.y), on_map(50));
+    dl->AddLine(ImVec2(r.a.x, m.y), ImVec2(r.b.x, m.y), on_map(50));
     readout(dl, r.a, r.b, m, text, scale);
 }
 
@@ -336,8 +340,8 @@ void draw_scrolling(ImDrawList* dl, const Rect& r, const SpectrogramAnalyzer& sg
             continue;
         }
         used = ty;
-        text_right(dl, r.a.x - 6.0F * scale, ty, kLabel, l.text);
-        dl->AddLine(ImVec2(r.a.x, y), ImVec2(r.b.x, y), IM_COL32(255, 255, 255, 18));
+        text_right(dl, r.a.x - 6.0F * scale, ty, kLabel(), l.text);
+        dl->AddLine(ImVec2(r.a.x, y), ImVec2(r.b.x, y), on_map(18));
     }
     // time axis below
     const float history = sg.history_seconds();
@@ -352,11 +356,11 @@ void draw_scrolling(ImDrawList* dl, const Rect& r, const SpectrogramAnalyzer& sg
         }
         const float tw = ImGui::CalcTextSize(text).x;
         const float x = r.a.x + t * r.w();
-        dl->AddText(ImVec2(std::clamp(x - tw * 0.5F, r.a.x, r.b.x - tw), r.b.y + 2.0F * scale), kLabel, text);
+        dl->AddText(ImVec2(std::clamp(x - tw * 0.5F, r.a.x, r.b.x - tw), r.b.y + 2.0F * scale), kLabel(), text);
     }
     const ImVec2 m = ImGui::GetIO().MousePos;
     if (sg.columns() == 0) {
-        text_centred(dl, r.a, r.b, kLabel, kWaiting);
+        text_centred(dl, r.a, r.b, kMapLabel, kWaiting);
     } else if (hovered && r.contains(m)) {
         const float hz = frequency_at((r.b.y - m.y) / r.h());
         const float age = (r.b.x - m.x) / r.w() * static_cast<float>(SpectrogramAnalyzer::kColumns);
@@ -376,7 +380,7 @@ void draw_waterfall(ImDrawList* dl, const Rect& r, const SpectrogramAnalyzer& sg
         const auto ages = source_range(iy, ny, SpectrogramAnalyzer::kColumns);
         return colour_index(cell_level(sg, ages, rows, tilt), floor_db);
     });
-    vertical_frequency_grid(dl, r, IM_COL32(255, 255, 255, 0), IM_COL32(255, 255, 255, 22));
+    vertical_frequency_grid(dl, r, IM_COL32(255, 255, 255, 0), on_map(22));
     const float history = sg.history_seconds();
     for (const float t : {0.0F, 0.5F, 1.0F}) {
         char text[16];
@@ -387,11 +391,11 @@ void draw_waterfall(ImDrawList* dl, const Rect& r, const SpectrogramAnalyzer& sg
         }
         const float y = std::clamp(r.a.y + t * r.h() - ImGui::GetFontSize() * 0.5F, r.a.y,
                                    r.b.y - ImGui::GetFontSize());
-        text_right(dl, r.a.x - 6.0F * scale, y, kLabel, text);
+        text_right(dl, r.a.x - 6.0F * scale, y, kLabel(), text);
     }
     const ImVec2 m = ImGui::GetIO().MousePos;
     if (sg.columns() == 0) {
-        text_centred(dl, r.a, r.b, kLabel, kWaiting);
+        text_centred(dl, r.a, r.b, kMapLabel, kWaiting);
     } else if (hovered && r.contains(m)) {
         const float hz = frequency_at((m.x - r.a.x) / r.w());
         const float age = (m.y - r.a.y) / r.h() * static_cast<float>(SpectrogramAnalyzer::kColumns);
@@ -409,7 +413,7 @@ void draw_colour_bar(ImDrawList* dl, const Rect& r, float floor_db, float scale)
         std::snprintf(text, sizeof(text), "%.0f", static_cast<double>(kMapTopDb + (floor_db - kMapTopDb) * t));
         const float y = std::clamp(bar.a.y + t * bar.h() - ImGui::GetFontSize() * 0.5F, bar.a.y,
                                    bar.b.y - ImGui::GetFontSize());
-        dl->AddText(ImVec2(bar.b.x + 4.0F * scale, y), kLabel, text);
+        dl->AddText(ImVec2(bar.b.x + 4.0F * scale, y), kLabel(), text);
     }
 }
 
@@ -444,7 +448,7 @@ void draw_spectrum_editor(const BaccanSpectrum& dev, ImVec2 size, const ParamSet
     const ImVec2 total = plot_size(size, style);
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(origin, ImVec2(origin.x + total.x, origin.y + total.y), kBg, 8.0F * scale);
+    dl->AddRectFilled(origin, ImVec2(origin.x + total.x, origin.y + total.y), kBg(), 8.0F * scale);
     ImGui::InvisibleButton("##spectrum_plot", total);
     const bool hovered = ImGui::IsItemHovered();
 

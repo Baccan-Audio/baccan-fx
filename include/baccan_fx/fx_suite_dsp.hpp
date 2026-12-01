@@ -1,6 +1,7 @@
 #pragma once
 
 #include "audio/devices/device.hpp"
+#include "baccan_fx/dynamics_telemetry.hpp"
 #include "baccan_fx/equalizer.hpp"
 
 #include <algorithm>
@@ -212,7 +213,10 @@ private:
 // ============================================================================================
 
 // ============================================================================================
-// 3. Baccan Stereo Dynamics Compressor & Limiter (baccan.compressor)
+// 3. Baccan Bus Compressor (baccan.compressor): a feed-forward peak compressor with a hard knee,
+//    followed by an optional soft (tanh) limiter stage and a parallel mix. The soft limiter is a
+//    saturating curve, not a look-ahead brickwall limiter: it rounds peaks off without a ceiling
+//    and adds no latency. The editor (compressor_ui.cpp) shows what each stage does.
 // ============================================================================================
 class BaccanCompressor final : public audio::AudioDevice {
 public:
@@ -242,10 +246,66 @@ public:
 
     void activate(double sample_rate, std::uint32_t /*max_frames*/) noexcept override {
         sample_rate_ = sample_rate > 1000.0 ? sample_rate : 48000.0;
+        telemetry_.configure(sample_rate_);
         reset();
     }
 
     void reset() noexcept override { env_db_ = -96.0F; }
+
+    // ---- What the editor, MCP and the CLI show (UI thread) -------------------------------------
+    [[nodiscard]] bool has_imgui_editor() const noexcept override { return true; }
+    /// Every frame, editor open or not: meters, holds and maxima. The output's loudness and true
+    /// peak only while someone looks (watch()): they cost K-weighting and oversampling per sample.
+    void pump_analysis() override {
+        analyzer_.pump(telemetry_, output_tap_, reset_epoch_.load(std::memory_order_acquire),
+                       watched_frames_ > 0, bypassed_.load(std::memory_order_relaxed));
+        if (watched_frames_ > 0) {
+            --watched_frames_;
+        }
+    }
+    /// The editor is drawn or MCP reads: measure everything, now and for the next `frames` pumps.
+    void update_analysis(std::uint32_t frames = 120) const {
+        watched_frames_ = std::max(watched_frames_, frames);
+        analyzer_.pump(telemetry_, output_tap_, reset_epoch_.load(std::memory_order_acquire), true,
+                       bypassed_.load(std::memory_order_relaxed));
+    }
+    /// The host skips this insert: the readings show no activity and say so.
+    void set_bypassed(bool bypassed) noexcept override { bypassed_.store(bypassed, std::memory_order_relaxed); }
+    /// Clears the maxima and the integrated loudness at the next update (not a project change).
+    void request_reset() const noexcept { reset_epoch_.fetch_add(1, std::memory_order_acq_rel); }
+    [[nodiscard]] const DynamicsAnalyzer& analyzer() const noexcept { return analyzer_; }
+    [[nodiscard]] const DynamicsTelemetry& telemetry() const noexcept { return telemetry_; }
+
+    // ---- Parameter mapping (the same expressions process() uses) --------------------------------
+    static float threshold_db_for(float n) noexcept { return -48.0F + 48.0F * n; }
+    static float ratio_for(float n) noexcept { return 1.0F + 19.0F * (n * n); }
+    static float attack_ms_for(float n) noexcept { return 0.5F + 99.5F * (n * n); }
+    static float release_ms_for(float n) noexcept { return 10.0F + 990.0F * (n * n); }
+    static float makeup_db_for(float n) noexcept { return 24.0F * n; }
+    static float threshold_normalized(float db) noexcept { return std::clamp((db + 48.0F) / 48.0F, 0.0F, 1.0F); }
+    static float ratio_normalized(float ratio) noexcept {
+        return std::sqrt(std::clamp((ratio - 1.0F) / 19.0F, 0.0F, 1.0F));
+    }
+    /// The static curve: output level (dBFS, before the mix) of a steady input at `in_db`, with or
+    /// without the soft limiter.
+    static float wet_level_db(float in_db, float thresh_db, float ratio, float makeup_db, bool limiter) noexcept {
+        float out_db = in_db + makeup_db;
+        if (in_db > thresh_db) {
+            out_db -= (in_db - thresh_db) * (1.0F - 1.0F / ratio);
+        }
+        if (limiter) {
+            const float lin = std::pow(10.0F, out_db * 0.05F);
+            out_db = 20.0F * std::log10(std::max(std::tanh(lin), 1e-9F));
+        }
+        return out_db;
+    }
+    /// The same after the parallel mix (dry and processed are in phase, so their peaks add).
+    static float output_level_db(float in_db, float thresh_db, float ratio, float makeup_db, bool limiter,
+                                 float mix) noexcept {
+        const float dry = std::pow(10.0F, in_db * 0.05F);
+        const float wet = std::pow(10.0F, wet_level_db(in_db, thresh_db, ratio, makeup_db, limiter) * 0.05F);
+        return 20.0F * std::log10(std::max(dry * (1.0F - mix) + wet * mix, 1e-9F));
+    }
 
     [[nodiscard]] std::uint32_t param_count() const noexcept override { return ParamCount; }
     [[nodiscard]] audio::ParamInfo param_info(std::uint32_t index) const noexcept override {
@@ -332,6 +392,10 @@ public:
         const float rel_coeff = std::exp(-1.0F / (sr * release_ms * 0.001F));
         const float slope     = 1.0F - (1.0F / ratio);
 
+        telemetry_.set_flags((keyed ? DynamicsSlice::kKeyed : 0U) | (limiter_on ? DynamicsSlice::kLimiter : 0U));
+
+        // The audio path below is unchanged since the first release (tests/audio/test_compressor_
+        // telemetry.cpp holds it bit for bit); the telemetry only reads what it computes.
         for (std::uint32_t i = 0; i < ctx.nframes; ++i) {
             const float in_l = ctx.in_l != nullptr ? ctx.in_l[i] : ctx.out_l[i];
             const float in_r = ctx.in_r != nullptr ? ctx.in_r[i] : ctx.out_r[i];
@@ -355,14 +419,22 @@ public:
 
             float comp_l = in_l * gain;
             float comp_r = in_r * gain;
+            const float pre_limiter = std::max(std::abs(comp_l), std::abs(comp_r));
             if (limiter_on) {
                 comp_l = std::tanh(comp_l);
                 comp_r = std::tanh(comp_r);
             }
 
-            ctx.out_l[i] = in_l * (1.0F - mix) + comp_l * mix;
-            ctx.out_r[i] = in_r * (1.0F - mix) + comp_r * mix;
+            const float out_l = in_l * (1.0F - mix) + comp_l * mix;
+            const float out_r = in_r * (1.0F - mix) + comp_r * mix;
+            ctx.out_l[i] = out_l;
+            ctx.out_r[i] = out_r;
+
+            telemetry_.add(std::max(std::abs(in_l), std::abs(in_r)), peak, pre_limiter,
+                           std::max(std::abs(comp_l), std::abs(comp_r)),
+                           std::max(std::abs(out_l), std::abs(out_r)), gr_db, env_db_);
         }
+        output_tap_.push(ctx.out_l, ctx.out_r, ctx.nframes);
     }
 
 private:
@@ -391,6 +463,12 @@ private:
     double                                     sample_rate_{48000.0};
     float                                      env_db_{-96.0F};
     std::array<std::atomic<float>, ParamCount> params_{};
+    DynamicsTelemetry                          telemetry_;
+    SignalTap                                  output_tap_;
+    mutable std::atomic<std::uint32_t>         reset_epoch_{0};
+    mutable DynamicsAnalyzer                   analyzer_; ///< UI thread only
+    mutable std::uint32_t                      watched_frames_ = 0; ///< UI thread only
+    std::atomic<bool>                          bypassed_{false};
 };
 
 } // namespace baccan::fx

@@ -16,7 +16,9 @@ if(TARGET baccan_audio AND TARGET baccan::clap_headers)
         src/baccan_fx_clap.cpp
         "${CMAKE_SOURCE_DIR}/src/audio/devices/basic_synth.cpp"
         "${CMAKE_SOURCE_DIR}/src/audio/devices/builtin_delay.cpp"
-        "${CMAKE_SOURCE_DIR}/src/audio/devices/builtin_reverb.cpp")
+        "${CMAKE_SOURCE_DIR}/src/audio/devices/builtin_reverb.cpp"
+        # The Bus Compressor measures its output's loudness for its editor (dynamics_telemetry.hpp).
+        "${CMAKE_SOURCE_DIR}/src/core/loudness.cpp")
     target_link_options(baccan_fx_clap PRIVATE "LINKER:--no-undefined") # fail here, not at load time
     target_include_directories(baccan_fx_clap PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
@@ -36,6 +38,7 @@ endif()
 if(TARGET baccan::imgui)
     add_library(baccan_fx_ui STATIC
         src/analyzer_ui.cpp
+        src/compressor_ui.cpp
         src/eq_ui.cpp
         src/voice_ui.cpp
         src/meter_ui.cpp

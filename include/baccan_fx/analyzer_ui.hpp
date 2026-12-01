@@ -9,6 +9,7 @@
 
 #include "baccan_fx/analyzers.hpp"
 #include "baccan_fx/equalizer.hpp"
+#include "baccan_fx/fx_suite_dsp.hpp"
 #include "baccan_fx/voice.hpp"
 
 #include <imgui.h>
@@ -36,6 +37,10 @@ void draw_vectorscope_editor(const BaccanVectorscope& dev, ImVec2 size, const Pa
 void draw_meter_editor(const BaccanMeter& dev, ImVec2 size, const ParamSetter& set_param);
 
 void draw_eq_editor(const BaccanEq3& dev, ImVec2 size, const ParamSetter& set_param, const ParamBatchSetter& set_many);
+/// The Baccan Bus Compressor: history, transfer curve with draggable threshold and ratio, meters
+/// and output readings (compressor_ui.cpp).
+void draw_compressor_editor(const BaccanCompressor& dev, ImVec2 size, const ParamSetter& set_param);
+
 void draw_voice_editor(const BaccanVoice& dev, ImVec2 size, const ParamSetter& set_param,
                        const ParamBatchSetter& set_many);
 

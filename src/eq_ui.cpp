@@ -30,7 +30,10 @@ enum Node : int { kNone = -1, kHighPassNode = 6, kLowNode = 7, kMidNode = 8, kHi
 constexpr std::array<ImU32, BaccanEq3::kBands> kBandColours{
     IM_COL32(236, 96, 96, 255),  IM_COL32(245, 160, 60, 255), IM_COL32(226, 210, 74, 255),
     IM_COL32(92, 200, 120, 255), IM_COL32(80, 170, 240, 255), IM_COL32(178, 128, 240, 255)};
-constexpr ImU32 kClassicColour = IM_COL32(205, 210, 220, 255);
+/// A band's colour, adapted to the background.
+ImU32 band_colour(int band) { return widgets::hue(kBandColours[static_cast<std::size_t>(band)]); }
+/// The original section's neutral colour: near-white on a dark background, the label colour on a light one.
+ImU32 classic_colour() { return widgets::themed(IM_COL32(205, 210, 220, 255), widgets::kLabel()); }
 constexpr std::array<const char*, 4> kClassicLabels{"HP", "L", "M", "H"};
 constexpr std::array<const char*, 4> kClassicNames{"High-pass", "Low", "Mid", "High"};
 constexpr float kLowNodeHz = 70.0F;   ///< the Low and High gains have a fixed shape: where their
@@ -307,18 +310,19 @@ void draw_plot(const BaccanEq3& dev, const Style& style, ImVec2 size, int analyz
     // ---- picture ----------------------------------------------------------------------------
     s = dev.settings(); // as just edited
     const double rate = dev.sample_rate();
-    dl->AddRectFilled(p.a, p.b, widgets::kBg, 4.0F);
+    dl->AddRectFilled(p.a, p.b, widgets::kBg(), 4.0F);
     dl->PushClipRect(p.a, p.b, true);
     if (analyzer == 1 || analyzer == 3) {
-        (void)plot::spectrum(dl, p, dev.input_analyzer(), dev.input_tap(), rate, IM_COL32(110, 130, 165, 62),
-                             IM_COL32(130, 150, 185, 110), scale);
+        (void)plot::spectrum(dl, p, dev.input_analyzer(), dev.input_tap(), rate,
+                             widgets::hue(IM_COL32(110, 130, 165, 62)), widgets::hue(IM_COL32(130, 150, 185, 110)),
+                             scale);
     }
     if (analyzer == 2 || analyzer == 3) {
         (void)plot::spectrum(dl, p, dev.output_analyzer(), dev.output_tap(), rate,
-                             analyzer == 2 ? IM_COL32(60, 190, 190, 62) : IM_COL32(60, 190, 190, 24),
-                             IM_COL32(80, 214, 214, 170), scale);
+                             widgets::hue(analyzer == 2 ? IM_COL32(60, 190, 190, 62) : IM_COL32(60, 190, 190, 24)),
+                             widgets::hue(IM_COL32(80, 214, 214, 170)), scale);
     }
-    dl->PushClipRect(p.a, ImVec2(p.b.x + margin, p.b.y), false);
+    dl->PushClipRect(p.a, ImVec2(p.b.x + margin, p.b.y), true); // within the window (it may scroll)
     plot::grid(dl, p, 3.0F, scale);
     dl->PopClipRect();
     for (int b = 0; b < static_cast<int>(BaccanEq3::kBands); ++b) {
@@ -329,13 +333,13 @@ void draw_plot(const BaccanEq3& dev, const Style& style, ImVec2 size, int analyz
         const auto points = plot::curve(
             p, [&](double hz) { return 20.0 * std::log10(std::abs(BaccanEq3::band_response(band, hz, rate)) + 1e-12); },
             scale);
-        const ImU32 colour = kBandColours[static_cast<std::size_t>(b)];
+        const ImU32 colour = band_colour(b);
         plot::fill_to_zero(dl, p, points, widgets::with_alpha(colour, b == selected ? 0.30F : 0.14F));
         dl->AddPolyline(points.data(), static_cast<int>(points.size()), widgets::with_alpha(colour, 0.65F), 1.0F * scale,
                         ImDrawFlags_None);
     }
     const auto total = plot::curve(p, [&](double hz) { return BaccanEq3::response_db(s, hz, rate); }, scale);
-    dl->AddPolyline(total.data(), static_cast<int>(total.size()), widgets::kAmberHi, 2.2F * scale, ImDrawFlags_None);
+    dl->AddPolyline(total.data(), static_cast<int>(total.size()), widgets::kAmberHi(), 2.2F * scale, ImDrawFlags_None);
     dl->PopClipRect();
 
     const int highlighted = dragging != kNone ? dragging : under_mouse;
@@ -343,21 +347,21 @@ void draw_plot(const BaccanEq3& dev, const Style& style, ImVec2 size, int analyz
         const ImVec2 at = node_position(p, s, n);
         if (n < static_cast<int>(BaccanEq3::kBands)) {
             const char label[2] = {static_cast<char>('1' + n), '\0'};
-            plot::node(dl, at, radius, kBandColours[static_cast<std::size_t>(n)], label,
+            plot::node(dl, at, radius, band_colour(n), label,
                        s.bands[static_cast<std::size_t>(n)].on, n == highlighted || n == selected);
         } else {
             const float r = radius * 1.15F;
             const std::array<ImVec2, 4> diamond{ImVec2(at.x, at.y - r), ImVec2(at.x + r, at.y), ImVec2(at.x, at.y + r),
                                                 ImVec2(at.x - r, at.y)};
-            dl->AddConvexPolyFilled(diamond.data(), 4, IM_COL32(26, 28, 34, 225));
+            dl->AddConvexPolyFilled(diamond.data(), 4, widgets::with_alpha(widgets::kPanel(), 225.0F / 255.0F));
             dl->AddPolyline(diamond.data(), 4,
-                            n == highlighted || n == selected ? IM_COL32(255, 255, 255, 220)
-                                                              : widgets::with_alpha(kClassicColour, 0.6F),
+                            n == highlighted || n == selected ? widgets::ink(220)
+                                                              : widgets::with_alpha(classic_colour(), 0.6F),
                             1.4F * scale, ImDrawFlags_Closed);
             const char* label = kClassicLabels[static_cast<std::size_t>(n - kHighPassNode)];
             const float small = ImGui::GetFontSize() * 0.75F;
             const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(small, FLT_MAX, 0.0F, label);
-            dl->AddText(ImGui::GetFont(), small, ImVec2(at.x - ts.x * 0.5F, at.y - ts.y * 0.5F), kClassicColour,
+            dl->AddText(ImGui::GetFont(), small, ImVec2(at.x - ts.x * 0.5F, at.y - ts.y * 0.5F), classic_colour(),
                         label);
         }
     }
@@ -376,7 +380,8 @@ void draw_plot(const BaccanEq3& dev, const Style& style, ImVec2 size, int analyz
     }
     const char* hint = "Double-click: add band   Drag: frequency / gain   Wheel: Q   Right-click: shape";
     if (ImGui::CalcTextSize(hint).x + 90.0F * scale < p.w() && p.h() > 200.0F * scale) {
-        dl->AddText(ImVec2(p.a.x + 8.0F * scale, p.a.y + 6.0F * scale), widgets::with_alpha(widgets::kLabel, 0.75F), hint);
+        dl->AddText(ImVec2(p.a.x + 8.0F * scale, p.a.y + 6.0F * scale), widgets::with_alpha(widgets::kLabel(), 0.75F),
+                    hint);
     }
 }
 
@@ -395,10 +400,11 @@ void draw_controls(const BaccanEq3& dev, const Style& style, int& selected, cons
         const float width = std::max(30.0F * scale, widgets::button_width(text));
         chips.next(width);
         const bool on = is_band && dev.get_param_normalized(id_of(n, BaccanEq3::BandOn)) >= 0.5F;
-        const ImU32 colour = is_band ? kBandColours[static_cast<std::size_t>(n)] : kClassicColour;
-        ImGui::PushStyleColor(ImGuiCol_Button, on ? widgets::with_alpha(colour, 0.85F) : IM_COL32(40, 43, 50, 255));
+        const ImU32 colour = is_band ? band_colour(n) : classic_colour();
+        ImGui::PushStyleColor(ImGuiCol_Button, on ? widgets::with_alpha(colour, 0.85F) : widgets::palette().button);
         ImGui::PushStyleColor(ImGuiCol_ButtonHovered, widgets::with_alpha(colour, on ? 1.0F : 0.35F));
-        ImGui::PushStyleColor(ImGuiCol_Text, on ? IM_COL32(12, 12, 14, 255) : IM_COL32(210, 214, 224, 255));
+        const ImU32 on_text = widgets::themed(IM_COL32(12, 12, 14, 255), widgets::text_on(colour));
+        ImGui::PushStyleColor(ImGuiCol_Text, on ? on_text : widgets::kText());
         if (ImGui::Button(text, ImVec2(width, 0.0F))) {
             selected = n;
         }
@@ -408,7 +414,7 @@ void draw_controls(const BaccanEq3& dev, const Style& style, int& selected, cons
         }
         if (n == selected) {
             ImGui::GetWindowDrawList()->AddRect(ImGui::GetItemRectMin(), ImGui::GetItemRectMax(),
-                                                IM_COL32(255, 255, 255, 210), ImGui::GetStyle().FrameRounding,
+                                                widgets::ink(210), ImGui::GetStyle().FrameRounding,
                                                 1.5F * scale);
         }
         widgets::tooltip(is_band ? "Select band (double-click: on / off)" : "Original tone section");

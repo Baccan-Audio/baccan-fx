@@ -15,14 +15,16 @@ namespace {
 using namespace widgets;
 
 constexpr float kTopDb = 3.0F;
-constexpr ImU32 kLow = IM_COL32(56, 188, 160, 255);
-constexpr ImU32 kHot = IM_COL32(240, 120, 56, 255);
+ImU32 low_colour() { return hue(IM_COL32(56, 188, 160, 255)); }
+ImU32 hot_colour() { return hue(IM_COL32(240, 120, 56, 255)); }
 
 struct Zone {
     float from_db;
     ImU32 colour;
 };
-constexpr std::array<Zone, 4> kZones{{{-200.0F, kLow}, {-18.0F, kAmber}, {-6.0F, kHot}, {0.0F, kRed}}};
+std::array<Zone, 4> zones() {
+    return {{{-200.0F, low_colour()}, {-18.0F, kAmber()}, {-6.0F, hot_colour()}, {0.0F, kRed()}}};
+}
 
 float position_of(float db, float floor_db) {
     return std::clamp((db - floor_db) / (kTopDb - floor_db), 0.0F, 1.0F);
@@ -42,7 +44,7 @@ float scale_step(float floor_db, float length, float needed) {
 /// the right, vertical ones upwards.
 void draw_bar(ImDrawList* dl, ImVec2 a, ImVec2 b, const MeterAnalyzer::Channel& ch, float floor_db, bool horizontal,
               float scale) {
-    dl->AddRectFilled(a, b, kBg, 3.0F * scale);
+    dl->AddRectFilled(a, b, kBg(), 3.0F * scale);
     const auto span = [&](float db_from, float db_to, ImVec2& p0, ImVec2& p1, float inset) {
         const float t0 = position_of(db_from, floor_db);
         const float t1 = position_of(db_to, floor_db);
@@ -56,21 +58,22 @@ void draw_bar(ImDrawList* dl, ImVec2 a, ImVec2 b, const MeterAnalyzer::Channel& 
         return t1 > t0;
     };
     const float thick = horizontal ? b.y - a.y : b.x - a.x;
-    for (std::size_t z = 0; z < kZones.size(); ++z) {
-        const float from = std::max(floor_db, kZones[z].from_db);
-        const float next = z + 1 < kZones.size() ? kZones[z + 1].from_db : kTopDb;
+    const std::array<Zone, 4> zone_list = zones();
+    for (std::size_t z = 0; z < zone_list.size(); ++z) {
+        const float from = std::max(floor_db, zone_list[z].from_db);
+        const float next = z + 1 < zone_list.size() ? zone_list[z + 1].from_db : kTopDb;
         ImVec2 p0;
         ImVec2 p1;
         if (span(from, std::min(next, ch.peak_db), p0, p1, 1.0F)) {
-            dl->AddRectFilled(p0, p1, with_alpha(kZones[z].colour, 0.42F));
+            dl->AddRectFilled(p0, p1, with_alpha(zone_list[z].colour, 0.42F));
         }
         if (span(from, std::min(next, ch.rms_db), p0, p1, std::floor(thick * 0.18F))) {
-            dl->AddRectFilled(p0, p1, kZones[z].colour);
+            dl->AddRectFilled(p0, p1, zone_list[z].colour);
         }
     }
     if (ch.hold_db > floor_db) {
         const float t = position_of(ch.hold_db, floor_db);
-        const ImU32 col = ch.hold_db >= 0.0F ? kRed : kText;
+        const ImU32 col = ch.hold_db >= 0.0F ? kRed() : kText();
         if (horizontal) {
             const float x = std::floor(a.x + t * (b.x - a.x));
             dl->AddRectFilled(ImVec2(x - 1.5F * scale, a.y), ImVec2(x + 0.5F * scale, b.y), col);
@@ -83,9 +86,9 @@ void draw_bar(ImDrawList* dl, ImVec2 a, ImVec2 b, const MeterAnalyzer::Channel& 
 
 ImU32 peak_colour(float db) {
     if (db > 0.0F) {
-        return kRed;
+        return kRed();
     }
-    return db > -1.0F ? kHot : kText;
+    return db > -1.0F ? hot_colour() : kText();
 }
 
 /// The over light: red with the count once a sample reached full scale. Returns true when clicked.
@@ -95,7 +98,7 @@ bool over_light(ImDrawList* dl, ImVec2 a, ImVec2 b, std::uint64_t overs, int id,
     const bool clicked = ImGui::InvisibleButton("##over", ImVec2(std::max(1.0F, b.x - a.x), std::max(1.0F, b.y - a.y)));
     tooltip("Samples at or above full scale since the last reset (click to reset)");
     ImGui::PopID();
-    dl->AddRectFilled(a, b, overs > 0 ? kRed : kPanel, 3.0F * scale);
+    dl->AddRectFilled(a, b, overs > 0 ? kRed() : kPanel(), 3.0F * scale);
     char text[24];
     if (overs == 0) {
         std::snprintf(text, sizeof(text), "OVER");
@@ -104,7 +107,7 @@ bool over_light(ImDrawList* dl, ImVec2 a, ImVec2 b, std::uint64_t overs, int id,
     } else {
         std::snprintf(text, sizeof(text), "999+");
     }
-    text_centred(dl, a, b, overs > 0 ? IM_COL32_WHITE : kLabel, text);
+    text_centred(dl, a, b, overs > 0 ? text_on(kRed()) : kLabel(), text);
     return clicked;
 }
 
@@ -125,13 +128,13 @@ void horizontal_meters(ImDrawList* dl, ImVec2 origin, ImVec2 total, const MeterA
 
     const std::array<const char*, 3> titles{"MAX PK", "MAX TP", "RMS"};
     for (std::size_t i = 0; i < titles.size(); ++i) {
-        text_right(dl, bar_x1 + 6.0F * scale + static_cast<float>(i + 1) * column_w, top, kLabel, titles[i]);
+        text_right(dl, bar_x1 + 6.0F * scale + static_cast<float>(i + 1) * column_w, top, kLabel(), titles[i]);
     }
     for (std::size_t c = 0; c < 2; ++c) {
         const MeterAnalyzer::Channel& ch = an.channel(c);
         const float y0 = top + header_h + static_cast<float>(c) * (bar_h + 4.0F * scale);
         const float y1 = y0 + bar_h;
-        text_centred(dl, ImVec2(origin.x, y0), ImVec2(bar_x0 - 4.0F * scale, y1), kText, c == 0 ? "L" : "R");
+        text_centred(dl, ImVec2(origin.x, y0), ImVec2(bar_x0 - 4.0F * scale, y1), kText(), c == 0 ? "L" : "R");
         draw_bar(dl, ImVec2(bar_x0, y0), ImVec2(bar_x1, y1), ch, floor_db, true, scale);
         const float ty = std::floor(0.5F * (y0 + y1 - line));
         char text[16];
@@ -141,7 +144,7 @@ void horizontal_meters(ImDrawList* dl, ImVec2 origin, ImVec2 total, const MeterA
         text_right(dl, right, ty, peak_colour(ch.max_true_peak_db()),
                    db_text(ch.max_true_peak_db(), text, sizeof(text)));
         right += column_w;
-        text_right(dl, right, ty, kText, db_text(ch.rms_db, text, sizeof(text)));
+        text_right(dl, right, ty, kText(), db_text(ch.rms_db, text, sizeof(text)));
         const float ox = right + 8.0F * scale;
         const float oh = std::min(bar_h, line + 6.0F * scale);
         const float oy = std::floor(0.5F * (y0 + y1 - oh));
@@ -154,11 +157,11 @@ void horizontal_meters(ImDrawList* dl, ImVec2 origin, ImVec2 total, const MeterA
     const float step = scale_step(floor_db, bar_x1 - bar_x0, ImGui::CalcTextSize("-00").x + 10.0F * scale);
     for (float db = 0.0F; db >= floor_db; db -= step) {
         const float x = bar_x0 + position_of(db, floor_db) * (bar_x1 - bar_x0);
-        dl->AddLine(ImVec2(x, top + header_h), ImVec2(x, sy), IM_COL32(255, 255, 255, 28));
+        dl->AddLine(ImVec2(x, top + header_h), ImVec2(x, sy), ink(28));
         char text[16];
         std::snprintf(text, sizeof(text), "%.0f", static_cast<double>(db));
         const float tw = ImGui::CalcTextSize(text).x;
-        dl->AddText(ImVec2(std::clamp(x - tw * 0.5F, bar_x0, bar_x1 - tw), sy + 2.0F * scale), kLabel, text);
+        dl->AddText(ImVec2(std::clamp(x - tw * 0.5F, bar_x0, bar_x1 - tw), sy + 2.0F * scale), kLabel(), text);
     }
 }
 
@@ -180,17 +183,17 @@ void vertical_meters(ImDrawList* dl, ImVec2 origin, ImVec2 total, const MeterAna
     const float step = scale_step(floor_db, y1 - y0, line * 1.35F);
     for (float db = 0.0F; db >= floor_db; db -= step) {
         const float y = y1 - position_of(db, floor_db) * (y1 - y0);
-        dl->AddLine(ImVec2(x[0] + bar_w + 1.0F, y), ImVec2(x[0] + bar_w + 4.0F * scale, y), kGridStrong);
-        dl->AddLine(ImVec2(x[1] - 4.0F * scale, y), ImVec2(x[1] - 1.0F, y), kGridStrong);
+        dl->AddLine(ImVec2(x[0] + bar_w + 1.0F, y), ImVec2(x[0] + bar_w + 4.0F * scale, y), kGridStrong());
+        dl->AddLine(ImVec2(x[1] - 4.0F * scale, y), ImVec2(x[1] - 1.0F, y), kGridStrong());
         char text[16];
         std::snprintf(text, sizeof(text), "%.0f", static_cast<double>(db));
         text_centred(dl, ImVec2(x[0] + bar_w, std::min(y, y1 - 0.5F * line) - 0.5F * line),
-                     ImVec2(x[1], std::min(y, y1 - 0.5F * line) + 0.5F * line), kLabel, text);
+                     ImVec2(x[1], std::min(y, y1 - 0.5F * line) + 0.5F * line), kLabel(), text);
     }
     const float ry = y1 + line + 8.0F * scale;
     const std::array<const char*, 3> titles{"MAX PK", "MAX TP", "RMS"};
     for (std::size_t i = 0; i < titles.size(); ++i) {
-        text_right(dl, x[0] - 8.0F * scale, ry + static_cast<float>(i) * (line + 2.0F * scale), kLabel, titles[i]);
+        text_right(dl, x[0] - 8.0F * scale, ry + static_cast<float>(i) * (line + 2.0F * scale), kLabel(), titles[i]);
     }
     for (std::size_t c = 0; c < 2; ++c) {
         const MeterAnalyzer::Channel& ch = an.channel(c);
@@ -201,13 +204,13 @@ void vertical_meters(ImDrawList* dl, ImVec2 origin, ImVec2 total, const MeterAna
             dev.request_reset();
         }
         draw_bar(dl, a, b, ch, floor_db, false, scale);
-        text_centred(dl, ImVec2(a.x, y1 + 2.0F * scale), ImVec2(b.x, y1 + 2.0F * scale + line), kText,
+        text_centred(dl, ImVec2(a.x, y1 + 2.0F * scale), ImVec2(b.x, y1 + 2.0F * scale + line), kText(),
                      c == 0 ? "L" : "R");
         const std::array<float, 3> values{ch.max_peak_db(), ch.max_true_peak_db(), ch.rms_db};
         for (std::size_t i = 0; i < values.size(); ++i) {
             const float ty = ry + static_cast<float>(i) * (line + 2.0F * scale);
             char text[16];
-            text_centred(dl, ImVec2(a.x, ty), ImVec2(b.x, ty + line), i < 2 ? peak_colour(values[i]) : kText,
+            text_centred(dl, ImVec2(a.x, ty), ImVec2(b.x, ty + line), i < 2 ? peak_colour(values[i]) : kText(),
                          db_text(values[i], text, sizeof(text)));
         }
     }
@@ -241,7 +244,7 @@ void draw_meter_editor(const BaccanMeter& dev, ImVec2 size, const ParamSetter& s
                 control_label(" ");
             }
             ImGui::AlignTextToFramePadding();
-            ImGui::PushStyleColor(ImGuiCol_Text, kAmber);
+            ImGui::PushStyleColor(ImGuiCol_Text, kAmber());
             ImGui::TextUnformatted("audio missed");
             ImGui::PopStyleColor();
             tooltip("The application was blocked for about a second: the maxima may be too low. Reset starts a "

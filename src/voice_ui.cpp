@@ -25,6 +25,7 @@ using V = BaccanVoice;
 
 using Values = std::vector<std::pair<std::uint32_t, float>>;
 
+// Section hues as drawn on a dark background; widgets::hue() adapts them to a light one.
 constexpr ImU32 kDeEssColour = IM_COL32(245, 188, 80, 255);
 constexpr ImU32 kPlosiveColour = IM_COL32(46, 196, 196, 255);
 constexpr ImU32 kGateColour = IM_COL32(140, 150, 170, 255);
@@ -221,13 +222,13 @@ void draw_plot(const V& dev, const Style& style, ImVec2 size, const ParamSetter&
     const double rate = dev.sample_rate();
     const float deess_now = recent(dev, 4, &V::Frame::deess_db);
     const float plosive_now = recent(dev, 4, &V::Frame::deplosive_db);
-    dl->AddRectFilled(p.a, p.b, widgets::kBg, 4.0F);
+    dl->AddRectFilled(p.a, p.b, widgets::kBg(), 4.0F);
     dl->PushClipRect(p.a, p.b, true);
-    (void)plot::spectrum(dl, p, dev.input_analyzer(), dev.input_tap(), rate, IM_COL32(110, 130, 165, 58),
-                         IM_COL32(130, 150, 185, 110), scale);
-    (void)plot::spectrum(dl, p, dev.output_analyzer(), dev.output_tap(), rate, IM_COL32(60, 190, 190, 22),
-                         IM_COL32(80, 214, 214, 165), scale);
-    dl->PushClipRect(p.a, ImVec2(p.b.x + margin, p.b.y), false);
+    (void)plot::spectrum(dl, p, dev.input_analyzer(), dev.input_tap(), rate,
+                         widgets::hue(IM_COL32(110, 130, 165, 58)), widgets::hue(IM_COL32(130, 150, 185, 110)), scale);
+    (void)plot::spectrum(dl, p, dev.output_analyzer(), dev.output_tap(), rate,
+                         widgets::hue(IM_COL32(60, 190, 190, 22)), widgets::hue(IM_COL32(80, 214, 214, 165)), scale);
+    dl->PushClipRect(p.a, ImVec2(p.b.x + margin, p.b.y), true); // within the window (it may scroll)
     plot::grid(dl, p, 6.0F, scale);
     dl->PopClipRect();
 
@@ -240,12 +241,12 @@ void draw_plot(const V& dev, const Style& style, ImVec2 size, const ParamSetter&
     if (is_on(dev, V::DeplosiveOn)) {
         const float range = V::deplosive_range_db(value(dev, V::DeplosiveRange));
         dashed(plot::curve(p, [&](double hz) { return dev.response_db(hz, rate, range, 0.0F); }, scale),
-               widgets::with_alpha(kPlosiveColour, 0.55F));
+               widgets::with_alpha(widgets::hue(kPlosiveColour), 0.55F));
     }
     if (is_on(dev, V::DeEssOn)) {
         const float range = V::deess_range_db(value(dev, V::DeEssRange));
         dashed(plot::curve(p, [&](double hz) { return dev.response_db(hz, rate, 0.0F, range); }, scale),
-               widgets::with_alpha(kDeEssColour, 0.55F));
+               widgets::with_alpha(widgets::hue(kDeEssColour), 0.55F));
     }
     const auto steady = plot::curve(p, [&](double hz) { return dev.response_db(hz, rate, 0.0F, 0.0F); }, scale);
     const auto live =
@@ -253,17 +254,17 @@ void draw_plot(const V& dev, const Style& style, ImVec2 size, const ParamSetter&
     for (std::size_t i = 0; i + 1 < live.size() && i + 1 < steady.size(); ++i) { // what is being cut, shaded
         if (live[i].y - steady[i].y > 0.5F) {
             dl->AddQuadFilled(steady[i], steady[i + 1], live[i + 1], live[i],
-                              widgets::with_alpha(widgets::kAmber, 0.28F));
+                              widgets::with_alpha(widgets::kAmber(), 0.28F));
         }
     }
-    dl->AddPolyline(steady.data(), static_cast<int>(steady.size()), IM_COL32(220, 224, 232, 150), 1.2F * scale,
+    dl->AddPolyline(steady.data(), static_cast<int>(steady.size()), widgets::ink(150), 1.2F * scale,
                     ImDrawFlags_None);
-    dl->AddPolyline(live.data(), static_cast<int>(live.size()), widgets::kAmberHi, 2.2F * scale, ImDrawFlags_None);
+    dl->AddPolyline(live.data(), static_cast<int>(live.size()), widgets::kAmberHi(), 2.2F * scale, ImDrawFlags_None);
     dl->PopClipRect();
 
     const int highlighted = dragging != kNoHandle ? dragging : under_mouse;
     for (int h = 0; h < kHandles; ++h) {
-        plot::node(dl, handle_position(dev, p, h), radius, kHandleColours[static_cast<std::size_t>(h)],
+        plot::node(dl, handle_position(dev, p, h), radius, widgets::hue(kHandleColours[static_cast<std::size_t>(h)]),
                    kHandleLabels[static_cast<std::size_t>(h)], is_on(dev, switch_of(h)), h == highlighted);
     }
     if (highlighted != kNoHandle) {
@@ -276,9 +277,10 @@ void draw_plot(const V& dev, const Style& style, ImVec2 size, const ParamSetter&
         const char* banner = listen == 1U ? "LISTENING TO THE REMOVED SIBILANCE" : "LISTENING TO THE REMOVED PLOSIVES";
         const ImVec2 ts = ImGui::CalcTextSize(banner);
         const float x = std::max(p.a.x + 4.0F, 0.5F * (p.a.x + p.b.x - ts.x));
+        const ImU32 banner_fill = widgets::hue(IM_COL32(190, 60, 50, 235));
         dl->AddRectFilled(ImVec2(x - 8.0F, p.a.y + 6.0F), ImVec2(x + ts.x + 8.0F, p.a.y + 10.0F + ts.y),
-                          IM_COL32(190, 60, 50, 235), 4.0F);
-        dl->AddText(ImVec2(x, p.a.y + 8.0F), IM_COL32(255, 255, 255, 255), banner);
+                          banner_fill, 4.0F);
+        dl->AddText(ImVec2(x, p.a.y + 8.0F), widgets::text_on(banner_fill), banner);
     }
     ImGui::SameLine(0.0F, 0.0F);
     ImGui::Dummy(ImVec2(margin, area.y)); // the gain scale
@@ -291,17 +293,17 @@ void draw_meters(const V& dev, const Style& style, ImVec2 size) {
     const ImVec2 b(a.x + size.x, a.y + size.y);
     ImGui::Dummy(size);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(a, b, widgets::kBg, 4.0F);
+    dl->AddRectFilled(a, b, widgets::kBg(), 4.0F);
     struct Meter {
         const char* name;
         float V::Frame::* field;
         std::uint32_t enabled;
         ImU32 colour;
     };
-    const std::array<Meter, 4> meters{{{"S", &V::Frame::deess_db, V::DeEssOn, kDeEssColour},
-                                       {"P", &V::Frame::deplosive_db, V::DeplosiveOn, kPlosiveColour},
-                                       {"Gate", &V::Frame::gate_db, V::GateOn, kGateColour},
-                                       {"Comp", &V::Frame::comp_db, V::CompOn, kCompColour}}};
+    const std::array<Meter, 4> meters{{{"S", &V::Frame::deess_db, V::DeEssOn, widgets::hue(kDeEssColour)},
+                                       {"P", &V::Frame::deplosive_db, V::DeplosiveOn, widgets::hue(kPlosiveColour)},
+                                       {"Gate", &V::Frame::gate_db, V::GateOn, widgets::hue(kGateColour)},
+                                       {"Comp", &V::Frame::comp_db, V::CompOn, widgets::hue(kCompColour)}}};
     const float font = ImGui::GetFontSize();
     const float column = size.x / static_cast<float>(meters.size());
     const float top = a.y + font * 1.5F;
@@ -312,10 +314,10 @@ void draw_meters(const V& dev, const Style& style, ImVec2 size) {
         const float x0 = a.x + column * static_cast<float>(i);
         const bool on = is_on(dev, m.enabled);
         widgets::text_centred(dl, ImVec2(x0, a.y), ImVec2(x0 + column, a.y + font * 1.5F),
-                              on ? m.colour : widgets::kLabel, m.name);
+                              on ? m.colour : widgets::kLabel(), m.name);
         const float left = x0 + column * 0.3F;
         const float right = x0 + column * 0.7F;
-        dl->AddRectFilled(ImVec2(left, top), ImVec2(right, bottom), widgets::kPanel, 2.0F);
+        dl->AddRectFilled(ImVec2(left, top), ImVec2(right, bottom), widgets::kPanel(), 2.0F);
         const float now = recent(dev, 3, m.field);
         const float hold = recent(dev, 200, m.field);
         const auto y = [&](float db) { return top + std::clamp(db / kFull, 0.0F, 1.0F) * (bottom - top); };
@@ -324,11 +326,11 @@ void draw_meters(const V& dev, const Style& style, ImVec2 size) {
         }
         if (hold > 0.05F) {
             dl->AddLine(ImVec2(left - 2.0F * scale, y(hold)), ImVec2(right + 2.0F * scale, y(hold)),
-                        IM_COL32(240, 242, 248, 230), 2.0F * scale);
+                        widgets::ink(230), 2.0F * scale);
         }
         char text[16];
         std::snprintf(text, sizeof(text), hold > 0.05F ? "-%.0f" : "0", static_cast<double>(hold));
-        widgets::text_centred(dl, ImVec2(x0, bottom), ImVec2(x0 + column, b.y), widgets::kText, text);
+        widgets::text_centred(dl, ImVec2(x0, bottom), ImVec2(x0 + column, b.y), widgets::kText(), text);
     }
     if (ImGui::IsItemHovered()) {
         ImGui::SetTooltip("Gain reduction in dB: de-esser, de-plosive, gate, compressor.\n"
@@ -343,7 +345,7 @@ void draw_history(const V& dev, const Style& style, ImVec2 size) {
     const ImVec2 b(a.x + size.x, a.y + size.y);
     ImGui::Dummy(size);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddRectFilled(a, b, widgets::kBg, 4.0F);
+    dl->AddRectFilled(a, b, widgets::kBg(), 4.0F);
     dl->PushClipRect(a, b, true);
     constexpr std::uint32_t kChunks = 800; // 4 s
     const float step = size.x / static_cast<float>(kChunks);
@@ -366,15 +368,16 @@ void draw_history(const V& dev, const Style& style, ImVec2 size) {
         }
         const float level = std::clamp((amplitude_db(f.in_peak) + 60.0F) / 60.0F, 0.0F, 1.0F);
         if (level > 0.0F) {
-            dl->AddRectFilled(ImVec2(x0, b.y - level * size.y), ImVec2(x1, b.y), IM_COL32(110, 130, 165, 70));
+            dl->AddRectFilled(ImVec2(x0, b.y - level * size.y), ImVec2(x1, b.y),
+                              widgets::hue(IM_COL32(110, 130, 165, 70)));
         }
         if (f.deplosive_db > 0.1F) {
             dl->AddRectFilled(ImVec2(x0, a.y), ImVec2(x1, a.y + std::min(1.0F, f.deplosive_db / 30.0F) * size.y),
-                              widgets::with_alpha(kPlosiveColour, 0.75F));
+                              widgets::with_alpha(widgets::hue(kPlosiveColour), 0.75F));
         }
         if (f.deess_db > 0.1F) {
             dl->AddRectFilled(ImVec2(x0, a.y), ImVec2(x1, a.y + std::min(1.0F, f.deess_db / 30.0F) * size.y),
-                              widgets::with_alpha(kDeEssColour, 0.75F));
+                              widgets::with_alpha(widgets::hue(kDeEssColour), 0.75F));
         }
     }
     dl->PopClipRect();
@@ -385,10 +388,10 @@ void draw_history(const V& dev, const Style& style, ImVec2 size) {
             dl->AddText(at, colour, text);
             at.x += ImGui::CalcTextSize(text).x;
         };
-        word("last 4 s:  ", widgets::kLabel);
-        word("input   ", IM_COL32(150, 170, 205, 255));
-        word("de-esser   ", kDeEssColour);
-        word("de-plosive", kPlosiveColour);
+        word("last 4 s:  ", widgets::kLabel());
+        word("input   ", widgets::hue(IM_COL32(150, 170, 205, 255)));
+        word("de-esser   ", widgets::hue(kDeEssColour));
+        word("de-plosive", widgets::hue(kPlosiveColour));
     }
 }
 
@@ -415,16 +418,16 @@ void stacked_slider(const V& dev, const char* label, std::uint32_t id, float wid
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const float to = a.x + std::clamp(v, 0.0F, 1.0F) * (b.x - a.x);
     dl->AddRectFilled(ImVec2(a.x, b.y - 2.0F * inside.scale), ImVec2(to, b.y),
-                      ImGui::GetColorU32(widgets::kAmber));
+                      ImGui::GetColorU32(widgets::kAmber()));
     const ImVec2 ls = ImGui::CalcTextSize(label);
     const ImVec2 vs = ImGui::CalcTextSize(shown);
     const float y = std::floor(a.y + (b.y - a.y - ls.y) * 0.5F);
     dl->PushClipRect(a, b, true);
     if (ls.x + vs.x + 14.0F * inside.scale <= b.x - a.x) {
-        dl->AddText(ImVec2(a.x + 5.0F * inside.scale, y), ImGui::GetColorU32(widgets::kLabel), label);
-        widgets::text_right(dl, b.x - 5.0F * inside.scale, y, ImGui::GetColorU32(widgets::kText), shown);
+        dl->AddText(ImVec2(a.x + 5.0F * inside.scale, y), ImGui::GetColorU32(widgets::kLabel()), label);
+        widgets::text_right(dl, b.x - 5.0F * inside.scale, y, ImGui::GetColorU32(widgets::kText()), shown);
     } else {
-        widgets::text_centred(dl, a, b, ImGui::GetColorU32(widgets::kText), shown);
+        widgets::text_centred(dl, a, b, ImGui::GetColorU32(widgets::kText()), shown);
     }
     dl->PopClipRect();
     if (enabled && (ImGui::IsItemClicked(ImGuiMouseButton_Right) ||
@@ -453,8 +456,9 @@ void draw_modules(const V& dev, const Style& style, const ParamSetter& set_param
     }
     const float width = std::floor((available - gap * static_cast<float>(per_row - 1)) / static_cast<float>(per_row));
     int index = 0;
-    const auto module = [&](const char* title, int switch_id, ImU32 colour, std::initializer_list<Control> controls,
-                            bool with_mode) {
+    const auto module = [&](const char* title, int switch_id, ImU32 section_hue,
+                            std::initializer_list<Control> controls, bool with_mode) {
+        const ImU32 colour = widgets::hue(section_hue);
         if (index % per_row != 0) {
             ImGui::SameLine(0.0F, gap);
         }
@@ -465,9 +469,11 @@ void draw_modules(const V& dev, const Style& style, const ParamSetter& set_param
         if (switch_id >= 0) {
             const auto id = static_cast<std::uint32_t>(switch_id);
             on = is_on(dev, id);
-            ImGui::PushStyleColor(ImGuiCol_Button, on ? widgets::with_alpha(colour, 0.85F) : IM_COL32(40, 43, 50, 255));
+            ImGui::PushStyleColor(ImGuiCol_Button,
+                                  on ? widgets::with_alpha(colour, 0.85F) : widgets::palette().button);
             ImGui::PushStyleColor(ImGuiCol_ButtonHovered, widgets::with_alpha(colour, on ? 1.0F : 0.35F));
-            ImGui::PushStyleColor(ImGuiCol_Text, on ? IM_COL32(12, 12, 14, 255) : IM_COL32(200, 205, 216, 255));
+            const ImU32 on_text = widgets::themed(IM_COL32(12, 12, 14, 255), widgets::text_on(colour));
+            ImGui::PushStyleColor(ImGuiCol_Text, on ? on_text : widgets::kText());
             if (ImGui::Button(title, ImVec2(width, 0.0F))) {
                 set_param(id, on ? 0.0F : 1.0F);
             }
@@ -477,7 +483,7 @@ void draw_modules(const V& dev, const Style& style, const ParamSetter& set_param
             const ImVec2 a = ImGui::GetCursorScreenPos();
             ImGui::Dummy(ImVec2(width, ImGui::GetFrameHeight()));
             widgets::text_centred(ImGui::GetWindowDrawList(), a,
-                                  ImVec2(a.x + width, a.y + ImGui::GetFrameHeight()), widgets::kLabel, title);
+                                  ImVec2(a.x + width, a.y + ImGui::GetFrameHeight()), widgets::kLabel(), title);
         }
         for (const Control& c : controls) {
             stacked_slider(dev, c.label, c.id, width, set_param, on);
@@ -492,10 +498,9 @@ void draw_modules(const V& dev, const Style& style, const ParamSetter& set_param
                     ImGui::SameLine(0.0F, 2.0F);
                 }
                 ImGui::PushID(static_cast<int>(m));
-                ImGui::PushStyleColor(ImGuiCol_Button, m == current ? widgets::with_alpha(widgets::kAmber, 0.9F)
-                                                                    : IM_COL32(40, 43, 50, 255));
-                ImGui::PushStyleColor(ImGuiCol_Text, m == current ? IM_COL32(20, 14, 4, 255)
-                                                                  : IM_COL32(205, 210, 220, 255));
+                const ImU32 fill = widgets::with_alpha(widgets::kAmber(), 0.9F);
+                ImGui::PushStyleColor(ImGuiCol_Button, m == current ? fill : widgets::palette().button);
+                ImGui::PushStyleColor(ImGuiCol_Text, m == current ? widgets::text_on(fill) : widgets::kText());
                 if (ImGui::Button(kModes[m], ImVec2(each, 0.0F))) {
                     set_param(V::DeEssMode, static_cast<float>(m) * 0.5F);
                 }

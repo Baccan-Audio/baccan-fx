@@ -7,7 +7,7 @@
 //   1: baccan.delay.clap      (Baccan Delay Pro)
 //   2: baccan.chorus.clap     (Baccan Stereo Chorus)
 //   3: baccan.eq3.clap        (Baccan Equalizer)
-//   4: baccan.compressor.clap (Baccan Bus Compressor & Limiter)
+//   4: baccan.compressor.clap (Baccan Bus Compressor, with a soft tanh limiter stage)
 //   5: baccan.voice.clap      (Baccan Voice: de-plosive, de-esser and voice chain)
 
 #include "audio/devices/builtin_delay.hpp"
