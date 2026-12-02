@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(baccan-fx
     VERSION 0.1.5
-    DESCRIPTION "Baccan First-Party Audio Effect Suite (Reverb Pro, Delay Pro, Chorus, Equalizer, Voice, Bus Compressor, analyzers)"
+    DESCRIPTION "Baccan First-Party Audio Effect Suite (Reverb Pro, Delay Pro, Chorus, Equalizer, Voice, Bus Compressor, Limiter, analyzers)"
     HOMEPAGE_URL "https://github.com/baccan-audio/baccan-fx"
     LANGUAGES CXX)
 
@@ -17,7 +17,7 @@ if(TARGET baccan_audio AND TARGET baccan::clap_headers)
         "${CMAKE_SOURCE_DIR}/src/audio/devices/basic_synth.cpp"
         "${CMAKE_SOURCE_DIR}/src/audio/devices/builtin_delay.cpp"
         "${CMAKE_SOURCE_DIR}/src/audio/devices/builtin_reverb.cpp"
-        # The Bus Compressor measures its output's loudness for its editor (dynamics_telemetry.hpp).
+        # The Bus Compressor and the Limiter measure their output's loudness for their editors.
         "${CMAKE_SOURCE_DIR}/src/core/loudness.cpp")
     target_link_options(baccan_fx_clap PRIVATE "LINKER:--no-undefined") # fail here, not at load time
     target_include_directories(baccan_fx_clap PRIVATE
@@ -39,6 +39,7 @@ if(TARGET baccan::imgui)
     add_library(baccan_fx_ui STATIC
         src/analyzer_ui.cpp
         src/compressor_ui.cpp
+        src/limiter_ui.cpp
         src/eq_ui.cpp
         src/voice_ui.cpp
         src/meter_ui.cpp

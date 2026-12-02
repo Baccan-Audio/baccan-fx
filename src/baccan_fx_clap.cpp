@@ -2,23 +2,26 @@
 // Copyright (c) 2026 Daino Selvatico
 //
 // Standalone CLAP 1.2.2 entry point for Baccan FX Suite (baccan-fx.clap)
-// Exposes 6 first-party effects:
+// Exposes 7 first-party effects:
 //   0: baccan.reverb.clap     (Baccan Reverb Pro)
 //   1: baccan.delay.clap      (Baccan Delay Pro)
 //   2: baccan.chorus.clap     (Baccan Stereo Chorus)
 //   3: baccan.eq3.clap        (Baccan Equalizer)
 //   4: baccan.compressor.clap (Baccan Bus Compressor, with a soft tanh limiter stage)
 //   5: baccan.voice.clap      (Baccan Voice: de-plosive, de-esser and voice chain)
+//   6: baccan.limiter.clap    (Baccan Limiter: look-ahead true-peak brickwall limiter)
 
 #include "audio/devices/builtin_delay.hpp"
 #include "audio/devices/builtin_reverb.hpp"
 #include "baccan_fx/fx_suite_dsp.hpp"
+#include "baccan_fx/limiter.hpp"
 #include "baccan_fx/voice.hpp"
 
 #include <clap/clap.h>
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -63,8 +66,15 @@ constexpr const char* const kFeaturesComp[] = {
     CLAP_PLUGIN_FEATURE_STEREO,
     nullptr,
 };
+constexpr const char* const kFeaturesLimiter[] = {
+    CLAP_PLUGIN_FEATURE_AUDIO_EFFECT,
+    CLAP_PLUGIN_FEATURE_LIMITER,
+    CLAP_PLUGIN_FEATURE_MASTERING,
+    CLAP_PLUGIN_FEATURE_STEREO,
+    nullptr,
+};
 
-constexpr std::array<clap_plugin_descriptor_t, 6> kDescriptors = {{
+constexpr std::array<clap_plugin_descriptor_t, 7> kDescriptors = {{
     {
         .clap_version = CLAP_VERSION,
         .id           = "baccan.reverb.clap",
@@ -137,6 +147,18 @@ constexpr std::array<clap_plugin_descriptor_t, 6> kDescriptors = {{
         .description  = "Voice chain with dynamic de-plosive and de-esser, gate, compressor and tone",
         .features     = kFeaturesVoice,
     },
+    {
+        .clap_version = CLAP_VERSION,
+        .id           = "baccan.limiter.clap",
+        .name         = "Baccan Limiter",
+        .vendor       = "Baccan Audio",
+        .url          = "https://github.com/baccan-audio/baccan-fx",
+        .manual_url   = "https://github.com/baccan-audio/baccan-fx",
+        .support_url  = "https://github.com/baccan-audio/baccan-fx/issues",
+        .version      = "0.1.5",
+        .description  = "Look-ahead true-peak brickwall limiter with a ceiling in dBTP and program-dependent release",
+        .features     = kFeaturesLimiter,
+    },
 }};
 
 struct BaccanFxClap {
@@ -144,6 +166,8 @@ struct BaccanFxClap {
     const clap_host_t*                            host{nullptr};
     std::unique_ptr<baccan::audio::AudioDevice>   dsp;
     double                                        sample_rate{48000.0};
+    std::uint32_t                                 reported_latency{0}; ///< what the host read at activation
+    std::atomic<bool>                             restart_requested{false};
 };
 
 std::uint32_t params_count(const clap_plugin_t* plug) noexcept {
@@ -311,6 +335,8 @@ bool plug_activate(
     }
     self->sample_rate = sample_rate;
     self->dsp->activate(sample_rate, max_frames);
+    self->reported_latency = self->dsp->latency_samples();
+    self->restart_requested.store(false, std::memory_order_relaxed);
     return true;
 }
 
@@ -376,10 +402,16 @@ clap_process_status plug_process(
                               : ctx.sidechain_l;
     }
     self->dsp->process(ctx);
+    // A latency may only change while deactivated (the limiter's look-ahead): ask the host for a
+    // restart, which reads the new value at the next activation.
+    if (self->dsp->latency_samples() != self->reported_latency && self->host != nullptr &&
+        self->host->request_restart != nullptr && !self->restart_requested.exchange(true, std::memory_order_relaxed)) {
+        self->host->request_restart(self->host);
+    }
     return CLAP_PROCESS_CONTINUE;
 }
 
-// The voice processor looks ahead, so the host has to compensate for its delay.
+// The voice processor and the limiter look ahead, so the host has to compensate for their delay.
 std::uint32_t latency_get(const clap_plugin_t* plug) noexcept {
     const auto* self = static_cast<const BaccanFxClap*>(plug->plugin_data);
     return (self != nullptr && self->dsp != nullptr) ? self->dsp->latency_samples() : 0U;
@@ -447,6 +479,9 @@ const clap_plugin_t* factory_create_plugin(
     } else if (std::strcmp(plugin_id, "baccan.voice.clap") == 0) {
         desc = &kDescriptors[5];
         raw_dsp = new (std::nothrow) baccan::fx::BaccanVoice();
+    } else if (std::strcmp(plugin_id, "baccan.limiter.clap") == 0) {
+        desc = &kDescriptors[6];
+        raw_dsp = new (std::nothrow) baccan::fx::BaccanLimiter();
     } else {
         return nullptr;
     }

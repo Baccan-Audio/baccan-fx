@@ -24,26 +24,33 @@ First-party audio effects suite for **Baccan Studio** (and standalone **CLAP 1.2
    - External sidechain: the detector can follow another track (the key)
    - Editor: a five-second history of input and output level with the gain reduction hanging from the top (the compressor's in red, the soft limiter's in violet), the transfer curve with the live operating point and draggable threshold (the knee) and ratio (the ring), meters with peak hold for input, compressor reduction, limiter reduction and output, the deepest reductions since a reset, and the output's peak, true peak and loudness (momentary, short-term). The readings are also `analyzer_read` over MCP and `baccan_ctl.py readings`
    - Telemetry: the audio thread sums 2.5 ms slices into a wait-free ring and publishes its output on a `SignalTap`; the output is bit-identical to the processor before the editor (`tests/audio/test_compressor_telemetry.cpp`)
-   - 4 factory presets: *Gentle Master Bus Glue*, *Punchy Synth & Drum*, *NY Parallel Crush*, *Brickwall Safety Limiter* (the name is kept for compatibility; it is the compressor at 20:1 with the soft limiter, not a brickwall)
+   - 4 factory presets: *Gentle Master Bus Glue*, *Punchy Synth & Drum*, *NY Parallel Crush*, *Soft Safety Limiter* (called *Brickwall Safety Limiter* until 2026-12-02: it is the compressor at 20:1 with the soft limiter, not a brickwall, so it was renamed; the old name still loads it; use the Baccan Limiter for a ceiling)
+6. **Baccan Limiter** (`baccan.limiter` / `baccan.limiter.clap`)
+   - Look-ahead **true-peak brickwall limiter**: Input Gain (0..+24 dB), Ceiling (-12..0 dBTP), Release (1..1000 ms) with **Auto** (program-dependent: single peaks return about six times faster than sustained reduction) and a hold of half the release (at most 10 ms), Look-ahead (1..5 ms), Stereo Link (0..100 %)
+   - Detection with the 4x oversampled true-peak interpolator (`core/true_peak.hpp`); a sliding minimum over the look-ahead window (monotonic queue, O(1) per sample), the release envelope, then a moving average over the attack span (the look-ahead minus the detector's delay), applied to the delayed audio, and a final safety stage. **Guarantee:** the output's sample peak never exceeds the ceiling; its true peak (4x, ITU-R BS.1770) stays within 0.1 dB of it (a finer 32x reconstruction reads up to about 0.4 dB higher on square waves, 0.7 dB on 15 kHz bursts and 2.2 dB on +12 dB white noise, of which 0.4, 0.7 and 1.3 dB are already in the input: the 4x meter itself reads that much low) (`tests/audio/test_limiter.cpp`: square waves, sine bursts, fs/4 at 45 degrees, +12 dB noise, mono and stereo, 44.1 to 192 kHz, several block sizes)
+   - The look-ahead is the latency, reported through `latency_samples()` (and a CLAP restart request when it changes) so the host's delay compensation keeps the tracks aligned; below the ceiling the output is the delayed input bit for bit; the block size changes nothing
+   - Editor: a five-second history (input area, output line, the ceiling as a draggable line, gain reduction in its own lane), a **close-up** of the last peak caught (input and output waves, the ceiling either side, the removed part shaded, the gain coming down during the look-ahead; live while playing, held when stopped), meters (input and output true peak with holds, the ceiling marked, gain reduction with its deepest value) and an **over lamp** that stays dark while the guarantee holds, the latency in ms and samples, the output's true peak and loudness. Readings over MCP (`analyzer_read`) and `baccan_ctl.py readings`
+   - Fixed-size buffers for 5 ms at up to 384 kHz: `process()` never allocates or locks
+   - 5 factory presets: *Transparent Master*, *Streaming (-1 dBTP)*, *Loud Master*, *Drum Catch*, *Vocal Safety*
 
-6. **Baccan Spectrum** (`baccan.spectrum`)
+7. **Baccan Spectrum** (`baccan.spectrum`)
    - Pass-through FFT analyzer (1k..16k points, Hann window), logarithmic 20 Hz..20 kHz axis, L+R / Mid / Side / Left / Right, release smoothing, peak hold, display slope (0..6 dB/oct) and range; hover shows frequency, note and level
    - Views: curve, scrolling spectrogram (2..20 s of history, 256 logarithmic bands) or both over one frequency axis
    - 6 factory presets: *Mix Check (4.5 dB/oct)*, *Fast Transients*, *Bass Detail (16384)*, *Stereo Side Check*, *Spectrogram (8 s)*, *Curve + Spectrogram*
-7. **Baccan Scope** (`baccan.scope`)
+8. **Baccan Scope** (`baccan.scope`)
    - Pass-through oscilloscope: waveform (L/R), Mid / Side or XY goniometer with phosphor-style persistence, rising / falling trigger with level, 1..200 ms time base (mouse wheel zoom), gain, peak / RMS / correlation read-out
    - Freeze: holds about a second of signal at 48 kHz, panned by dragging or from an overview strip (`Position` 100 % = the newest signal; the editor's button starts there)
    - 4 factory presets: *Waveform (14 ms)*, *Kick Detail (4 ms)*, *Stereo Field (XY)*, *Mid / Side Check*
-8. **Baccan Vectorscope** (`baccan.vectorscope`)
+9. **Baccan Vectorscope** (`baccan.vectorscope`)
    - Goniometer (lines or dots) or polar picture, manual or automatic gain, phosphor trail
    - Phase correlation over 50 ms..3 s with the history and lowest value of the last 20 s, channel balance and stereo width
    - 4 factory presets: *Mix Bus (300 ms)*, *Mono Check (1 s)*, *Quiet Material (Auto Gain)*, *Polar (Fast)*
-9. **Baccan Meter** (`baccan.meter`)
+10. **Baccan Meter** (`baccan.meter`)
    - Peak and RMS bars (horizontal or vertical by window shape), held peak (off..infinite) with adjustable fall rate, maximum sample peak and 4x true peak since reset, over counter
    - Measures every sample, also with its editor closed; the `Reset` parameter clears holds and maxima each time it crosses the middle of its range
    - 4 factory presets: *Mix Bus (300 ms RMS)*, *Mastering (Infinite Hold)*, *Fast Peaks*, *Slow RMS (1 s)*
 
-10. **Baccan Voice** (`baccan.voice` / `baccan.voice.clap`)
+11. **Baccan Voice** (`baccan.voice` / `baccan.voice.clap`)
     - High-pass, dynamic de-plosive (5 ms look-ahead, reported as latency), gate, compressor, tone EQ and dynamic de-esser, *Listen* to what a cleaner removes
     - Editor: spectrum with the live filter curve, handles, gain-reduction meters and history
     - 10 factory presets for spoken and sung voice and the cleaners alone
@@ -52,7 +59,7 @@ Each analyzer has its own Dear ImGui editor (Device Rack → *Open editor*) and 
 
 ## AI / MCP & CLI Control
 
-All 10 devices in `baccan-fx` conform to the Baccan First-Party AI Control Standard:
+All 11 devices in `baccan-fx` conform to the Baccan First-Party AI Control Standard:
 
 - Every parameter is self-describing (`id`, `name`, `group`, `unit`, `default_normalized`, formatted value) and can be mutated by numeric ID or human/slug name via the MCP Server (`plugin_set_param`, `plugin_set_params_batch`) or `tools/baccan_ctl.py`.
 - All factory presets are inspectable (`baccan://plugins/catalog`) and loadable (`plugin_load_preset`) with full `CommandBus` Undo/Redo support.

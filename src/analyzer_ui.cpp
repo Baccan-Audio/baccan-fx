@@ -25,6 +25,8 @@ bool draw_analyzer_editor(const audio::AudioDevice& device, ImVec2 size, const P
         draw_voice_editor(static_cast<const BaccanVoice&>(device), size, set_param, grouped);
     } else if (id == "baccan.compressor") {
         draw_compressor_editor(static_cast<const BaccanCompressor&>(device), size, set_param);
+    } else if (id == "baccan.limiter") {
+        draw_limiter_editor(static_cast<const BaccanLimiter&>(device), size, set_param);
     } else if (id == "baccan.spectrum") {
         draw_spectrum_editor(static_cast<const BaccanSpectrum&>(device), size, set_param);
     } else if (id == "baccan.scope") {
@@ -49,6 +51,9 @@ ImVec2 analyzer_editor_default_size(const audio::AudioDevice& device) {
     }
     if (id == "baccan.compressor") {
         return {980.0F, 560.0F};
+    }
+    if (id == "baccan.limiter") {
+        return {1040.0F, 560.0F};
     }
     if (id == "baccan.meter") {
         return {520.0F, 400.0F};

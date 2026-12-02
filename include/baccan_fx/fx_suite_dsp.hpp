@@ -457,7 +457,7 @@ private:
         {"Gentle Master Bus Glue",   {0.72F, 0.25F, 0.45F, 0.40F, 0.12F, 1.0F, 1.0F}},
         {"Punchy Synth & Drum",      {0.55F, 0.48F, 0.22F, 0.25F, 0.22F, 1.0F, 1.0F}},
         {"NY Parallel Crush",        {0.35F, 0.75F, 0.12F, 0.20F, 0.40F, 1.0F, 0.50F}},
-        {"Brickwall Safety Limiter", {0.88F, 1.0F,  0.02F, 0.15F, 0.05F, 1.0F, 1.0F}},
+        {"Soft Safety Limiter",      {0.88F, 1.0F,  0.02F, 0.15F, 0.05F, 1.0F, 1.0F}},
     }};
 
     double                                     sample_rate_{48000.0};
