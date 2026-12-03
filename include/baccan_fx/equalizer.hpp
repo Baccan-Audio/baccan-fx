@@ -444,6 +444,17 @@ public:
             ctx.out_l[i] = y_l * out_gain;
             ctx.out_r[i] = y_r * out_gain;
         }
+        const auto flush_one = [](float& s) noexcept {
+            if (!std::isfinite(s) || std::fabs(s) < 1e-20F) {
+                s = 0.0F;
+            }
+        };
+        flush_one(hp_l_);
+        flush_one(hp_r_);
+        flush_one(low_l_);
+        flush_one(low_r_);
+        flush_one(mid_l_);
+        flush_one(mid_r_);
         for (BandRuntime& band : bands_) {
             for (auto& channel : band.state) {
                 for (SvfState& s : channel) {

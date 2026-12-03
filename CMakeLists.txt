@@ -19,7 +19,9 @@ if(TARGET baccan_audio AND TARGET baccan::clap_headers)
         "${CMAKE_SOURCE_DIR}/src/audio/devices/builtin_reverb.cpp"
         # The Bus Compressor and the Limiter measure their output's loudness for their editors.
         "${CMAKE_SOURCE_DIR}/src/core/loudness.cpp")
-    target_link_options(baccan_fx_clap PRIVATE "LINKER:--no-undefined") # fail here, not at load time
+    if(NOT BACCAN_SANITIZER)
+        target_link_options(baccan_fx_clap PRIVATE "LINKER:--no-undefined") # fail here, not at load time
+    endif()
     target_include_directories(baccan_fx_clap PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
         "${CMAKE_SOURCE_DIR}/plugins/baccan-synth/include"
