@@ -1,7 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
 
 project(baccan-fx
-    VERSION 0.1.5
+    VERSION 0.1.0
     DESCRIPTION "Baccan First-Party Audio Effect Suite (Reverb Pro, Delay Pro, Chorus, Equalizer, Voice, Bus Compressor, Limiter, analyzers)"
     HOMEPAGE_URL "https://github.com/baccan-audio/baccan-fx"
     LANGUAGES CXX)
