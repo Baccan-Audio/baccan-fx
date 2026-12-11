@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Daino Selvatico
 //
 // Standalone CLAP 1.2.2 entry point for Baccan FX Suite (baccan-fx.clap)
-// Exposes 7 first-party effects:
+// Exposes 8 first-party effects:
 //   0: baccan.reverb.clap     (Baccan Reverb Pro)
 //   1: baccan.delay.clap      (Baccan Delay Pro)
 //   2: baccan.chorus.clap     (Baccan Stereo Chorus)
@@ -10,9 +10,11 @@
 //   4: baccan.compressor.clap (Baccan Bus Compressor, with a soft tanh limiter stage)
 //   5: baccan.voice.clap      (Baccan Voice: de-plosive, de-esser and voice chain)
 //   6: baccan.limiter.clap    (Baccan Limiter: look-ahead true-peak brickwall limiter)
+//   7: baccan.effector.clap   (Baccan Effector: ten creative effects, phaser to stutter)
 
 #include "audio/devices/builtin_delay.hpp"
 #include "audio/devices/builtin_reverb.hpp"
+#include "baccan_fx/effector.hpp"
 #include "baccan_fx/fx_suite_dsp.hpp"
 #include "baccan_fx/limiter.hpp"
 #include "baccan_fx/voice.hpp"
@@ -74,7 +76,17 @@ constexpr const char* const kFeaturesLimiter[] = {
     nullptr,
 };
 
-constexpr std::array<clap_plugin_descriptor_t, 7> kDescriptors = {{
+constexpr const char* const kFeaturesEffector[] = {
+    CLAP_PLUGIN_FEATURE_AUDIO_EFFECT,
+    CLAP_PLUGIN_FEATURE_MULTI_EFFECTS,
+    CLAP_PLUGIN_FEATURE_PHASER,
+    CLAP_PLUGIN_FEATURE_FLANGER,
+    CLAP_PLUGIN_FEATURE_DISTORTION,
+    CLAP_PLUGIN_FEATURE_STEREO,
+    nullptr,
+};
+
+constexpr std::array<clap_plugin_descriptor_t, 8> kDescriptors = {{
     {
         .clap_version = CLAP_VERSION,
         .id           = "baccan.reverb.clap",
@@ -158,6 +170,18 @@ constexpr std::array<clap_plugin_descriptor_t, 7> kDescriptors = {{
         .version      = "0.1.0",
         .description  = "Look-ahead true-peak brickwall limiter with a ceiling in dBTP and program-dependent release",
         .features     = kFeaturesLimiter,
+    },
+    {
+        .clap_version = CLAP_VERSION,
+        .id           = "baccan.effector.clap",
+        .name         = "Baccan Effector",
+        .vendor       = "Baccan Audio",
+        .url          = "https://github.com/baccan-audio/baccan-fx",
+        .manual_url   = "https://github.com/baccan-audio/baccan-fx",
+        .support_url  = "https://github.com/baccan-audio/baccan-fx/issues",
+        .version      = "0.1.0",
+        .description  = "Creative multi-effect: phaser, flanger, bitcrusher, ring mod, tremolo, wavefolder, frequency shifter, vowel, stutter, resonator",
+        .features     = kFeaturesEffector,
     },
 }};
 
@@ -482,6 +506,9 @@ const clap_plugin_t* factory_create_plugin(
     } else if (std::strcmp(plugin_id, "baccan.limiter.clap") == 0) {
         desc = &kDescriptors[6];
         raw_dsp = new (std::nothrow) baccan::fx::BaccanLimiter();
+    } else if (std::strcmp(plugin_id, "baccan.effector.clap") == 0) {
+        desc = &kDescriptors[7];
+        raw_dsp = new (std::nothrow) baccan::fx::BaccanEffector();
     } else {
         return nullptr;
     }

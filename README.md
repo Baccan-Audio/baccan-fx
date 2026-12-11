@@ -55,6 +55,12 @@ First-party audio effects suite for **Baccan Studio** (and standalone **CLAP 1.2
     - Editor: spectrum with the live filter curve, handles, gain-reduction meters and history
     - 10 factory presets for spoken and sung voice and the cleaners alone
 
+12. **Baccan Effector** (`baccan.effector` / `baccan.effector.clap`)
+    - One creative multi-effect with ten algorithms picked by the **Effect** parameter, all driven by the same knobs (Rate, Depth, Color, Feedback, Stereo, Mix, Output); each knob's displayed value says what it does in the chosen effect
+    - **Phaser** (6-stage all-pass sweep with resonance), **Flanger** (0.5..10 ms, positive or negative feedback), **Bitcrusher** (16..2 bits, sample-rate reduction down to 1/128, drive into a hard clip: 8-bit console grit), **Ring Mod** (20 Hz..5 kHz carrier, sine to square, vibrato), **Tremolo** (sine to square, Stereo 100 % = auto-pan), **Wavefolder** (sine folding with asymmetry and tone), **Freq Shifter** (Hilbert / Bode shifter, +-1 kHz, barber-pole feedback, opposite shift on the right), **Vowel** (three-formant A-E-I-O-U talking filter swept by the LFO), **Stutter** (repeats the slice just played with a probability, fading repeats), **Resonator** (tuned comb, metallic drones, the right side up to a fifth higher)
+    - Switching effect while playing fades the new one in over 10 ms; `process()` never allocates or locks
+    - 18 factory presets, at least one per effect
+
 Each analyzer has its own Dear ImGui editor (Device Rack → *Open editor*) and a bit-exact audio path: the audio thread only copies the block into a wait-free ring (`SignalTap`), everything else runs on the UI thread. They are built into the application only (their editors are drawn by the host's ImGui, see D-018); they are not part of the `baccan-fx.clap` bundle. The true-peak interpolator is the host's `core/true_peak.hpp`.
 
 ## AI / MCP & CLI Control
