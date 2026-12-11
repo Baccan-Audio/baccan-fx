@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(baccan-fx
     VERSION 0.1.0
-    DESCRIPTION "Baccan First-Party Audio Effect Suite (Reverb Pro, Delay Pro, Chorus, Equalizer, Voice, Bus Compressor, Limiter, analyzers)"
+    DESCRIPTION "Baccan First-Party Audio Effect Suite (Reverb Pro, Delay Pro, Chorus, Equalizer, Voice, Bus Compressor, Limiter, analyzers, Visualizer)"
     HOMEPAGE_URL "https://github.com/baccan-audio/baccan-fx"
     LANGUAGES CXX)
 
@@ -47,7 +47,8 @@ if(TARGET baccan::imgui)
         src/meter_ui.cpp
         src/scope_ui.cpp
         src/spectrum_ui.cpp
-        src/vectorscope_ui.cpp)
+        src/vectorscope_ui.cpp
+        src/visualizer_ui.cpp)
     target_include_directories(baccan_fx_ui PUBLIC
         "${CMAKE_CURRENT_SOURCE_DIR}/include"
         "${CMAKE_SOURCE_DIR}/src")
