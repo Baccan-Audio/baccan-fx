@@ -61,6 +61,12 @@ First-party audio effects suite for **Baccan Studio** (and standalone **CLAP 1.2
     - Switching effect while playing fades the new one in over 10 ms; `process()` never allocates or locks
     - 18 factory presets, at least one per effect
 
+13. **Baccan Visualizer** (`baccan.visualizer`, 0.2)
+    - The classic music visualizer: *Bars* (with peak caps and a floor reflection), *Mirror* (lows in the middle, up and down), *Radial* (a ring around a pulsing core) and *Wave* (a glowing waveform over a dim spectrum)
+    - Six palettes (Neon, Sunset, Ocean, Fire, Aurora, Mono), backgrounds Black / Gradient / Pulse / Stars, 16..128 bands, sensitivity, smoothing, glow and a *Beat Pulse* that follows the kick
+    - Editor: the controls over a 16:9 live preview; the host's *File > Export Video* renders the same picture offline, frame by frame, into an MP4 with the song (`visualizer.hpp`: analysis, scene and a CPU rasterizer shared by the preview and the export)
+    - 6 factory presets: *Neon Bars*, *Sunset Mirror*, *Ocean Ring*, *Fire Scope*, *Aurora Night*, *Minimal Mono*
+
 Each analyzer has its own Dear ImGui editor (Device Rack → *Open editor*) and a bit-exact audio path: the audio thread only copies the block into a wait-free ring (`SignalTap`), everything else runs on the UI thread. They are built into the application only (their editors are drawn by the host's ImGui, see D-018); they are not part of the `baccan-fx.clap` bundle. The true-peak interpolator is the host's `core/true_peak.hpp`.
 
 ## AI / MCP & CLI Control
