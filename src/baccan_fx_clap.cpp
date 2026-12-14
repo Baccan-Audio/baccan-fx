@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Daino Selvatico
 //
 // Standalone CLAP 1.2.2 entry point for Baccan FX Suite (baccan-fx.clap)
-// Exposes 8 first-party effects:
+// Exposes 10 first-party effects:
 //   0: baccan.reverb.clap     (Baccan Reverb Pro)
 //   1: baccan.delay.clap      (Baccan Delay Pro)
 //   2: baccan.chorus.clap     (Baccan Stereo Chorus)
@@ -11,12 +11,16 @@
 //   5: baccan.voice.clap      (Baccan Voice: de-plosive, de-esser and voice chain)
 //   6: baccan.limiter.clap    (Baccan Limiter: look-ahead true-peak brickwall limiter)
 //   7: baccan.effector.clap   (Baccan Effector: ten creative effects, phaser to stutter)
+//   8: baccan.vocoder.clap    (Baccan Vocoder: band vocoder, notes in for its synth carrier)
+//   9: baccan.livetune.clap   (Baccan Live Tune: real-time pitch correction)
 
 #include "audio/devices/builtin_delay.hpp"
 #include "audio/devices/builtin_reverb.hpp"
 #include "baccan_fx/effector.hpp"
 #include "baccan_fx/fx_suite_dsp.hpp"
 #include "baccan_fx/limiter.hpp"
+#include "baccan_fx/livetune.hpp"
+#include "baccan_fx/vocoder.hpp"
 #include "baccan_fx/voice.hpp"
 
 #include <clap/clap.h>
@@ -86,7 +90,22 @@ constexpr const char* const kFeaturesEffector[] = {
     nullptr,
 };
 
-constexpr std::array<clap_plugin_descriptor_t, 8> kDescriptors = {{
+constexpr const char* const kFeaturesVocoder[] = {
+    CLAP_PLUGIN_FEATURE_AUDIO_EFFECT,
+    "vocoder",
+    CLAP_PLUGIN_FEATURE_FILTER,
+    CLAP_PLUGIN_FEATURE_STEREO,
+    nullptr,
+};
+
+constexpr const char* const kFeaturesLiveTune[] = {
+    CLAP_PLUGIN_FEATURE_AUDIO_EFFECT,
+    CLAP_PLUGIN_FEATURE_PITCH_CORRECTION,
+    CLAP_PLUGIN_FEATURE_STEREO,
+    nullptr,
+};
+
+constexpr std::array<clap_plugin_descriptor_t, 10> kDescriptors = {{
     {
         .clap_version = CLAP_VERSION,
         .id           = "baccan.reverb.clap",
@@ -183,10 +202,38 @@ constexpr std::array<clap_plugin_descriptor_t, 8> kDescriptors = {{
         .description  = "Creative multi-effect: phaser, flanger, bitcrusher, ring mod, tremolo, wavefolder, frequency shifter, vowel, stutter, resonator",
         .features     = kFeaturesEffector,
     },
+    {
+        .clap_version = CLAP_VERSION,
+        .id           = "baccan.vocoder.clap",
+        .name         = "Baccan Vocoder",
+        .vendor       = "Baccan Audio",
+        .url          = "https://github.com/baccan-audio/baccan-fx",
+        .manual_url   = "https://github.com/baccan-audio/baccan-fx",
+        .support_url  = "https://github.com/baccan-audio/baccan-fx/issues",
+        .version      = "0.1.0",
+        .description  = "Channel vocoder (8..32 bands, formant shift); carrier from its own synth played by notes, the track or the sidechain",
+        .features     = kFeaturesVocoder,
+    },
+    {
+        .clap_version = CLAP_VERSION,
+        .id           = "baccan.livetune.clap",
+        .name         = "Baccan Live Tune",
+        .vendor       = "Baccan Audio",
+        .url          = "https://github.com/baccan-audio/baccan-fx",
+        .manual_url   = "https://github.com/baccan-audio/baccan-fx",
+        .support_url  = "https://github.com/baccan-audio/baccan-fx/issues",
+        .version      = "0.1.0",
+        .description  = "Real-time pitch correction to a key and scale: retune speed, humanize, amount, transpose",
+        .features     = kFeaturesLiveTune,
+    },
 }};
+
+/// Notes kept for one block (effects that listen to notes: the vocoder's synth carrier).
+constexpr std::uint32_t kMaxBlockNotes = 256;
 
 struct BaccanFxClap {
     clap_plugin_t                                 plugin{};
+    std::array<baccan::audio::NoteEvent, kMaxBlockNotes> notes{};
     const clap_host_t*                            host{nullptr};
     std::unique_ptr<baccan::audio::AudioDevice>   dsp;
     double                                        sample_rate{48000.0};
@@ -295,7 +342,7 @@ constexpr clap_plugin_params_t kParamsExt = {
     .flush         = params_flush,
 };
 
-// Effects that listen to a sidechain key (baccan.compressor) declare a second, non-main input port.
+// Effects that listen to a sidechain key (baccan.compressor, baccan.vocoder) declare a second, non-main input port.
 bool has_sidechain_port(const clap_plugin_t* plug) noexcept {
     const auto* self = static_cast<const BaccanFxClap*>(plug->plugin_data);
     return self != nullptr && self->dsp != nullptr && self->dsp->supports_sidechain();
@@ -341,6 +388,30 @@ constexpr clap_plugin_audio_ports_t kAudioPortsExt = {
     .get   = audio_ports_get,
 };
 
+// Effects that listen to notes (the vocoder) declare one note input; the others none.
+std::uint32_t note_ports_count(const clap_plugin_t* plug, bool is_input) noexcept {
+    const auto* self = static_cast<const BaccanFxClap*>(plug->plugin_data);
+    return (is_input && self != nullptr && self->dsp != nullptr && self->dsp->accepts_notes()) ? 1U : 0U;
+}
+
+bool note_ports_get(const clap_plugin_t* plug, std::uint32_t index, bool is_input,
+                    clap_note_port_info_t* info) noexcept {
+    if (info == nullptr || index != 0U || note_ports_count(plug, is_input) == 0U) {
+        return false;
+    }
+    *info = {};
+    info->id                 = 0U;
+    info->supported_dialects = CLAP_NOTE_DIALECT_CLAP | CLAP_NOTE_DIALECT_MIDI;
+    info->preferred_dialect  = CLAP_NOTE_DIALECT_CLAP;
+    std::snprintf(info->name, sizeof(info->name), "%s", "Notes");
+    return true;
+}
+
+constexpr clap_plugin_note_ports_t kNotePortsExt = {
+    .count = note_ports_count,
+    .get   = note_ports_get,
+};
+
 bool plug_init(const clap_plugin_t* /*plug*/) noexcept { return true; }
 
 void plug_destroy(const clap_plugin_t* plug) noexcept {
@@ -373,6 +444,65 @@ void plug_reset(const clap_plugin_t* plug) noexcept {
     if (self != nullptr && self->dsp != nullptr) {
         self->dsp->reset();
     }
+}
+
+/// CLAP note and MIDI events of a block in the engine's form (note on / off, choke, pitch bend,
+/// sustain pedal); the rest is left out.
+std::uint32_t collect_notes(const clap_input_events_t* in, std::uint32_t frames,
+                            std::array<baccan::audio::NoteEvent, kMaxBlockNotes>& out) noexcept {
+    if (in == nullptr || in->size == nullptr || in->get == nullptr || frames == 0U) {
+        return 0U;
+    }
+    using baccan::audio::NoteEvent;
+    using baccan::audio::NoteEventType;
+    std::uint32_t count = 0;
+    const auto push = [&](NoteEventType type, std::uint32_t time, int key, float value) {
+        if (count >= out.size() || key < 0 || key > 127) {
+            return;
+        }
+        NoteEvent ev;
+        ev.type          = type;
+        ev.key           = static_cast<std::uint8_t>(key);
+        ev.velocity      = value;
+        ev.sample_offset = std::min(time, frames - 1U);
+        out[count++]     = ev;
+    };
+    const std::uint32_t n = in->size(in);
+    for (std::uint32_t i = 0; i < n; ++i) {
+        const clap_event_header_t* hdr = in->get(in, i);
+        if (hdr == nullptr || hdr->space_id != CLAP_CORE_EVENT_SPACE_ID) {
+            continue;
+        }
+        switch (hdr->type) {
+        case CLAP_EVENT_NOTE_ON:
+        case CLAP_EVENT_NOTE_OFF:
+        case CLAP_EVENT_NOTE_CHOKE: {
+            const auto* ne = reinterpret_cast<const clap_event_note_t*>(hdr);
+            const bool on = hdr->type == CLAP_EVENT_NOTE_ON;
+            push(on ? NoteEventType::NoteOn : NoteEventType::NoteOff, hdr->time, ne->key,
+                 on ? static_cast<float>(ne->velocity) : 0.0F);
+            break;
+        }
+        case CLAP_EVENT_MIDI: {
+            const auto* me = reinterpret_cast<const clap_event_midi_t*>(hdr);
+            const int status = me->data[0] & 0xF0;
+            const int d1 = me->data[1] & 0x7F;
+            const int d2 = me->data[2] & 0x7F;
+            if (status == 0x90 && d2 > 0) {
+                push(NoteEventType::NoteOn, hdr->time, d1, static_cast<float>(d2) / 127.0F);
+            } else if (status == 0x80 || status == 0x90) {
+                push(NoteEventType::NoteOff, hdr->time, d1, 0.0F);
+            } else if (status == 0xE0) {
+                push(NoteEventType::PitchBend, hdr->time, 0, static_cast<float>(((d2 << 7) | d1) - 8192) / 8192.0F);
+            } else if (status == 0xB0) {
+                push(NoteEventType::ControlChange, hdr->time, d1, static_cast<float>(d2) / 127.0F);
+            }
+            break;
+        }
+        default: break;
+        }
+    }
+    return count;
 }
 
 clap_process_status plug_process(
@@ -425,6 +555,11 @@ clap_process_status plug_process(
                               ? process->audio_inputs[1].data32[1]
                               : ctx.sidechain_l;
     }
+    if (self->dsp->accepts_notes()) {
+        const std::uint32_t count = collect_notes(process->in_events, frames, self->notes);
+        ctx.note_events      = self->notes.data();
+        ctx.note_event_count = count;
+    }
     self->dsp->process(ctx);
     // A latency may only change while deactivated (the limiter's look-ahead): ask the host for a
     // restart, which reads the new value at the next activation.
@@ -435,7 +570,7 @@ clap_process_status plug_process(
     return CLAP_PROCESS_CONTINUE;
 }
 
-// The voice processor and the limiter look ahead, so the host has to compensate for their delay.
+// The voice processor, the limiter and Live Tune delay their output, so the host has to compensate.
 std::uint32_t latency_get(const clap_plugin_t* plug) noexcept {
     const auto* self = static_cast<const BaccanFxClap*>(plug->plugin_data);
     return (self != nullptr && self->dsp != nullptr) ? self->dsp->latency_samples() : 0U;
@@ -457,6 +592,9 @@ const void* plug_get_extension(const clap_plugin_t* /*plug*/, const char* id) no
     }
     if (std::strcmp(id, CLAP_EXT_AUDIO_PORTS) == 0) {
         return &kAudioPortsExt;
+    }
+    if (std::strcmp(id, CLAP_EXT_NOTE_PORTS) == 0) {
+        return &kNotePortsExt;
     }
     return nullptr;
 }
@@ -509,6 +647,12 @@ const clap_plugin_t* factory_create_plugin(
     } else if (std::strcmp(plugin_id, "baccan.effector.clap") == 0) {
         desc = &kDescriptors[7];
         raw_dsp = new (std::nothrow) baccan::fx::BaccanEffector();
+    } else if (std::strcmp(plugin_id, "baccan.vocoder.clap") == 0) {
+        desc = &kDescriptors[8];
+        raw_dsp = new (std::nothrow) baccan::fx::BaccanVocoder();
+    } else if (std::strcmp(plugin_id, "baccan.livetune.clap") == 0) {
+        desc = &kDescriptors[9];
+        raw_dsp = new (std::nothrow) baccan::fx::BaccanLiveTune();
     } else {
         return nullptr;
     }
