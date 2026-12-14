@@ -2,7 +2,7 @@
 // Copyright (c) 2026 Daino Selvatico
 //
 // Standalone CLAP 1.2.2 entry point for Baccan FX Suite (baccan-fx.clap)
-// Exposes 9 first-party effects:
+// Exposes 10 first-party effects:
 //   0: baccan.reverb.clap     (Baccan Reverb Pro)
 //   1: baccan.delay.clap      (Baccan Delay Pro)
 //   2: baccan.chorus.clap     (Baccan Stereo Chorus)
@@ -12,12 +12,14 @@
 //   6: baccan.limiter.clap    (Baccan Limiter: look-ahead true-peak brickwall limiter)
 //   7: baccan.effector.clap   (Baccan Effector: ten creative effects, phaser to stutter)
 //   8: baccan.vocoder.clap    (Baccan Vocoder: band vocoder, notes in for its synth carrier)
+//   9: baccan.livetune.clap   (Baccan Live Tune: real-time pitch correction)
 
 #include "audio/devices/builtin_delay.hpp"
 #include "audio/devices/builtin_reverb.hpp"
 #include "baccan_fx/effector.hpp"
 #include "baccan_fx/fx_suite_dsp.hpp"
 #include "baccan_fx/limiter.hpp"
+#include "baccan_fx/livetune.hpp"
 #include "baccan_fx/vocoder.hpp"
 #include "baccan_fx/voice.hpp"
 
@@ -96,7 +98,14 @@ constexpr const char* const kFeaturesVocoder[] = {
     nullptr,
 };
 
-constexpr std::array<clap_plugin_descriptor_t, 9> kDescriptors = {{
+constexpr const char* const kFeaturesLiveTune[] = {
+    CLAP_PLUGIN_FEATURE_AUDIO_EFFECT,
+    CLAP_PLUGIN_FEATURE_PITCH_CORRECTION,
+    CLAP_PLUGIN_FEATURE_STEREO,
+    nullptr,
+};
+
+constexpr std::array<clap_plugin_descriptor_t, 10> kDescriptors = {{
     {
         .clap_version = CLAP_VERSION,
         .id           = "baccan.reverb.clap",
@@ -204,6 +213,18 @@ constexpr std::array<clap_plugin_descriptor_t, 9> kDescriptors = {{
         .version      = "0.1.0",
         .description  = "Channel vocoder (8..32 bands, formant shift); carrier from its own synth played by notes, the track or the sidechain",
         .features     = kFeaturesVocoder,
+    },
+    {
+        .clap_version = CLAP_VERSION,
+        .id           = "baccan.livetune.clap",
+        .name         = "Baccan Live Tune",
+        .vendor       = "Baccan Audio",
+        .url          = "https://github.com/baccan-audio/baccan-fx",
+        .manual_url   = "https://github.com/baccan-audio/baccan-fx",
+        .support_url  = "https://github.com/baccan-audio/baccan-fx/issues",
+        .version      = "0.1.0",
+        .description  = "Real-time pitch correction to a key and scale: retune speed, humanize, amount, transpose",
+        .features     = kFeaturesLiveTune,
     },
 }};
 
@@ -549,7 +570,7 @@ clap_process_status plug_process(
     return CLAP_PROCESS_CONTINUE;
 }
 
-// The voice processor and the limiter look ahead, so the host has to compensate for their delay.
+// The voice processor, the limiter and Live Tune delay their output, so the host has to compensate.
 std::uint32_t latency_get(const clap_plugin_t* plug) noexcept {
     const auto* self = static_cast<const BaccanFxClap*>(plug->plugin_data);
     return (self != nullptr && self->dsp != nullptr) ? self->dsp->latency_samples() : 0U;
@@ -629,6 +650,9 @@ const clap_plugin_t* factory_create_plugin(
     } else if (std::strcmp(plugin_id, "baccan.vocoder.clap") == 0) {
         desc = &kDescriptors[8];
         raw_dsp = new (std::nothrow) baccan::fx::BaccanVocoder();
+    } else if (std::strcmp(plugin_id, "baccan.livetune.clap") == 0) {
+        desc = &kDescriptors[9];
+        raw_dsp = new (std::nothrow) baccan::fx::BaccanLiveTune();
     } else {
         return nullptr;
     }

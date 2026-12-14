@@ -71,7 +71,16 @@ First-party audio effects suite for **Baccan Studio** (and standalone **CLAP 1.2
     - 10 factory presets: *Classic Robot*, *Choir Pad*, *Bright Speech (32 bands)*, *Retro 8-Band*, *Giant (Formant Down)*, *Tiny (Formant Up)*, *Whisper (Noise Carrier)*, *Voice + Vocoder Blend*, *Carrier From This Track*, *Voice Here, Carrier Sidechain*
     - Baccan Tune (the host's pitch editor) can send a clip's corrected notes to it: *Vocoder... > Send notes to vocoder*
 
-14. **Baccan Visualizer** (`baccan.visualizer`, 0.2)
+14. **Baccan Live Tune** (`baccan.livetune` / `baccan.livetune.clap`, 0.2)
+    - Real-time pitch correction for live singing: snaps the voice to the nearest note of a *Key* and *Scale* (Chromatic, Major, Minor, Harmonic Minor, Major and Minor Pentatonic, Blues, Dorian, Mixolydian)
+    - *Speed* (0 = instant, the robot effect, up to 400 ms), *Humanize* (a held note is corrected more slowly the longer it lasts, so vibrato and expression survive), *Amount* (how far toward the note), *Transpose* +-12 semitones, *Mix*, *Output*
+    - Detection: YIN on a 12 kHz copy every 5 ms; correction: pitch-synchronous overlap-add (TD-PSOLA) with marks one period apart, so the formants stay where they are and an in-tune voice passes through unchanged
+    - *Range* (Bass 60-500 Hz, Low 80-700, Mid 110-1000, High 160-1400) sets the latency, about two periods of the lowest pitch (Mid: 937 samples at 48 kHz, ~20 ms), reported to the host for delay compensation
+    - `process()` never allocates or locks; `detected_midi()` / `target_midi()` readouts for the editor
+    - 6 factory presets: *Natural*, *Tight Pop*, *Hard Tune (Robot)*, *Gentle Guide*, *Live Safety Net*, *Doubled (Half Wet)*
+    - For corrections drawn note by note on a recording use Baccan Tune, the host's pitch editor
+
+15. **Baccan Visualizer** (`baccan.visualizer`, 0.2)
     - The classic music visualizer: *Bars* (with peak caps and a floor reflection), *Mirror* (lows in the middle, up and down), *Radial* (a ring around a pulsing core) and *Wave* (a glowing waveform over a dim spectrum)
     - Six palettes (Neon, Sunset, Ocean, Fire, Aurora, Mono), backgrounds Black / Gradient / Pulse / Stars, 16..128 bands, sensitivity, smoothing, glow and a *Beat Pulse* that follows the kick
     - Editor: the controls over a 16:9 live preview; the host's *File > Export Video* renders the same picture offline, frame by frame, into an MP4 with the song (`visualizer.hpp`: analysis, scene and a CPU rasterizer shared by the preview and the export)
