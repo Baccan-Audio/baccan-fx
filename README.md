@@ -61,7 +61,17 @@ First-party audio effects suite for **Baccan Studio** (and standalone **CLAP 1.2
     - Switching effect while playing fades the new one in over 10 ms; `process()` never allocates or locks
     - 18 factory presets, at least one per effect
 
-13. **Baccan Visualizer** (`baccan.visualizer`, 0.2)
+13. **Baccan Vocoder** (`baccan.vocoder` / `baccan.vocoder.clap`, 0.2)
+    - Classic channel vocoder: 8, 12, 16, 20, 24 or 32 band-pass bands (two cascaded SVF sections each) spread logarithmically between *Low* (50..800 Hz) and *High* (2..16 kHz), *Width* 0.5..3 times the band spacing; envelope followers with *Attack* (0.5..50 ms) and *Release* (5..500 ms)
+    - **Voice** (the modulator): the sidechain key or the track. **Carrier**: a built-in 8-voice synth played by the notes the track receives (two detuned PolyBLEP oscillators per voice, saw to pulse, noise, octave, pitch bend, sustain pedal, glide-note tuning), the track's own sound (e.g. its instrument) or the sidechain
+    - *Formant* +-12 semitones (the carrier bands move against the voice's: bigger or smaller voice, same notes), *Consonants* (the voice above 5 kHz mixed back in), *Stereo* (alternate bands left and right), *Dry Voice*, *Output*
+    - The carrier's spectrum is evened out slowly band by band (a dark pad still reaches the top bands); its overall level passes through, so releases fade naturally
+    - Declares `accepts_notes()`: the host passes the track's notes to it as to an instrument; in the CLAP bundle it has a note input port (CLAP and MIDI dialects) and the sidechain input
+    - `process()` never allocates or locks; no latency
+    - 10 factory presets: *Classic Robot*, *Choir Pad*, *Bright Speech (32 bands)*, *Retro 8-Band*, *Giant (Formant Down)*, *Tiny (Formant Up)*, *Whisper (Noise Carrier)*, *Voice + Vocoder Blend*, *Carrier From This Track*, *Voice Here, Carrier Sidechain*
+    - Baccan Tune (the host's pitch editor) can send a clip's corrected notes to it: *Vocoder... > Send notes to vocoder*
+
+14. **Baccan Visualizer** (`baccan.visualizer`, 0.2)
     - The classic music visualizer: *Bars* (with peak caps and a floor reflection), *Mirror* (lows in the middle, up and down), *Radial* (a ring around a pulsing core) and *Wave* (a glowing waveform over a dim spectrum)
     - Six palettes (Neon, Sunset, Ocean, Fire, Aurora, Mono), backgrounds Black / Gradient / Pulse / Stars, 16..128 bands, sensitivity, smoothing, glow and a *Beat Pulse* that follows the kick
     - Editor: the controls over a 16:9 live preview; the host's *File > Export Video* renders the same picture offline, frame by frame, into an MP4 with the song (`visualizer.hpp`: analysis, scene and a CPU rasterizer shared by the preview and the export)
@@ -71,7 +81,7 @@ Each analyzer has its own Dear ImGui editor (Device Rack → *Open editor*) and 
 
 ## AI / MCP & CLI Control
 
-All 11 devices in `baccan-fx` conform to the Baccan First-Party AI Control Standard:
+All the devices in `baccan-fx` conform to the Baccan First-Party AI Control Standard:
 
 - Every parameter is self-describing (`id`, `name`, `group`, `unit`, `default_normalized`, formatted value) and can be mutated by numeric ID or human/slug name via the MCP Server (`plugin_set_param`, `plugin_set_params_batch`) or `tools/baccan_ctl.py`.
 - All factory presets are inspectable (`baccan://plugins/catalog`) and loadable (`plugin_load_preset`) with full `CommandBus` Undo/Redo support.
