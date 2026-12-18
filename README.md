@@ -55,11 +55,42 @@ First-party audio effects suite for **Baccan Studio** (and standalone **CLAP 1.2
     - Editor: spectrum with the live filter curve, handles, gain-reduction meters and history
     - 10 factory presets for spoken and sung voice and the cleaners alone
 
+12. **Baccan Effector** (`baccan.effector` / `baccan.effector.clap`)
+    - One creative multi-effect with ten algorithms picked by the **Effect** parameter, all driven by the same knobs (Rate, Depth, Color, Feedback, Stereo, Mix, Output); each knob's displayed value says what it does in the chosen effect
+    - **Phaser** (6-stage all-pass sweep with resonance), **Flanger** (0.5..10 ms, positive or negative feedback), **Bitcrusher** (16..2 bits, sample-rate reduction down to 1/128, drive into a hard clip: 8-bit console grit), **Ring Mod** (20 Hz..5 kHz carrier, sine to square, vibrato), **Tremolo** (sine to square, Stereo 100 % = auto-pan), **Wavefolder** (sine folding with asymmetry and tone), **Freq Shifter** (Hilbert / Bode shifter, +-1 kHz, barber-pole feedback, opposite shift on the right), **Vowel** (three-formant A-E-I-O-U talking filter swept by the LFO), **Stutter** (repeats the slice just played with a probability, fading repeats), **Resonator** (tuned comb, metallic drones, the right side up to a fifth higher)
+    - Switching effect while playing fades the new one in over 10 ms; `process()` never allocates or locks
+    - 18 factory presets, at least one per effect
+
+13. **Baccan Vocoder** (`baccan.vocoder` / `baccan.vocoder.clap`, 0.2)
+    - Classic channel vocoder: 8, 12, 16, 20, 24 or 32 band-pass bands (two cascaded SVF sections each) spread logarithmically between *Low* (50..800 Hz) and *High* (2..16 kHz), *Width* 0.5..3 times the band spacing; envelope followers with *Attack* (0.5..50 ms) and *Release* (5..500 ms)
+    - **Voice** (the modulator): the sidechain key or the track. **Carrier**: a built-in 8-voice synth played by the notes the track receives (two detuned PolyBLEP oscillators per voice, saw to pulse, noise, octave, pitch bend, sustain pedal, glide-note tuning), the track's own sound (e.g. its instrument) or the sidechain
+    - *Formant* +-12 semitones (the carrier bands move against the voice's: bigger or smaller voice, same notes), *Consonants* (the voice above 5 kHz mixed back in), *Stereo* (alternate bands left and right), *Dry Voice*, *Output*
+    - The carrier's spectrum is evened out slowly band by band (a dark pad still reaches the top bands); its overall level passes through, so releases fade naturally
+    - Declares `accepts_notes()`: the host passes the track's notes to it as to an instrument; in the CLAP bundle it has a note input port (CLAP and MIDI dialects) and the sidechain input
+    - `process()` never allocates or locks; no latency
+    - 10 factory presets: *Classic Robot*, *Choir Pad*, *Bright Speech (32 bands)*, *Retro 8-Band*, *Giant (Formant Down)*, *Tiny (Formant Up)*, *Whisper (Noise Carrier)*, *Voice + Vocoder Blend*, *Carrier From This Track*, *Voice Here, Carrier Sidechain*
+    - Baccan Tune (the host's pitch editor) can send a clip's corrected notes to it: *Vocoder... > Send notes to vocoder*
+
+14. **Baccan Live Tune** (`baccan.livetune` / `baccan.livetune.clap`, 0.2)
+    - Real-time pitch correction for live singing: snaps the voice to the nearest note of a *Key* and *Scale* (Chromatic, Major, Minor, Harmonic Minor, Major and Minor Pentatonic, Blues, Dorian, Mixolydian)
+    - *Speed* (0 = instant, the robot effect, up to 400 ms), *Humanize* (a held note is corrected more slowly the longer it lasts, so vibrato and expression survive), *Amount* (how far toward the note), *Transpose* +-12 semitones, *Mix*, *Output*
+    - Detection: YIN on a 12 kHz copy every 5 ms; correction: pitch-synchronous overlap-add (TD-PSOLA) with marks one period apart, so the formants stay where they are and an in-tune voice passes through unchanged
+    - *Range* (Bass 60-500 Hz, Low 80-700, Mid 110-1000, High 160-1400) sets the latency, about two periods of the lowest pitch (Mid: 937 samples at 48 kHz, ~20 ms), reported to the host for delay compensation
+    - `process()` never allocates or locks; `detected_midi()` / `target_midi()` readouts for the editor
+    - 6 factory presets: *Natural*, *Tight Pop*, *Hard Tune (Robot)*, *Gentle Guide*, *Live Safety Net*, *Doubled (Half Wet)*
+    - For corrections drawn note by note on a recording use Baccan Tune, the host's pitch editor
+
+15. **Baccan Visualizer** (`baccan.visualizer`, 0.2)
+    - The classic music visualizer: *Bars* (with peak caps and a floor reflection), *Mirror* (lows in the middle, up and down), *Radial* (a ring around a pulsing core) and *Wave* (a glowing waveform over a dim spectrum)
+    - Six palettes (Neon, Sunset, Ocean, Fire, Aurora, Mono), backgrounds Black / Gradient / Pulse / Stars, 16..128 bands, sensitivity, smoothing, glow and a *Beat Pulse* that follows the kick
+    - Editor: the controls over a 16:9 live preview; the host's *File > Export Video* renders the same picture offline, frame by frame, into an MP4 with the song (`visualizer.hpp`: analysis, scene and a CPU rasterizer shared by the preview and the export)
+    - 6 factory presets: *Neon Bars*, *Sunset Mirror*, *Ocean Ring*, *Fire Scope*, *Aurora Night*, *Minimal Mono*
+
 Each analyzer has its own Dear ImGui editor (Device Rack → *Open editor*) and a bit-exact audio path: the audio thread only copies the block into a wait-free ring (`SignalTap`), everything else runs on the UI thread. They are built into the application only (their editors are drawn by the host's ImGui, see D-018); they are not part of the `baccan-fx.clap` bundle. The true-peak interpolator is the host's `core/true_peak.hpp`.
 
 ## AI / MCP & CLI Control
 
-All 11 devices in `baccan-fx` conform to the Baccan First-Party AI Control Standard:
+All the devices in `baccan-fx` conform to the Baccan First-Party AI Control Standard:
 
 - Every parameter is self-describing (`id`, `name`, `group`, `unit`, `default_normalized`, formatted value) and can be mutated by numeric ID or human/slug name via the MCP Server (`plugin_set_param`, `plugin_set_params_batch`) or `tools/baccan_ctl.py`.
 - All factory presets are inspectable (`baccan://plugins/catalog`) and loadable (`plugin_load_preset`) with full `CommandBus` Undo/Redo support.

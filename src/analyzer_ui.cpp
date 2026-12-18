@@ -35,6 +35,8 @@ bool draw_analyzer_editor(const audio::AudioDevice& device, ImVec2 size, const P
         draw_vectorscope_editor(static_cast<const BaccanVectorscope&>(device), size, set_param);
     } else if (id == "baccan.meter") {
         draw_meter_editor(static_cast<const BaccanMeter&>(device), size, set_param);
+    } else if (id == "baccan.visualizer") {
+        draw_visualizer_editor(static_cast<const BaccanVisualizer&>(device), size, set_param);
     } else {
         return false;
     }
@@ -57,6 +59,9 @@ ImVec2 analyzer_editor_default_size(const audio::AudioDevice& device) {
     }
     if (id == "baccan.meter") {
         return {520.0F, 400.0F};
+    }
+    if (id == "baccan.visualizer") {
+        return {960.0F, 640.0F};
     }
     if (id == "baccan.vectorscope") {
         return {820.0F, 500.0F};

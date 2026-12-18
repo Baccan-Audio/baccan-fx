@@ -36,6 +36,8 @@ void draw_spectrum_editor(const BaccanSpectrum& dev, ImVec2 size, const ParamSet
 void draw_scope_editor(const BaccanScope& dev, ImVec2 size, const ParamSetter& set_param);
 void draw_vectorscope_editor(const BaccanVectorscope& dev, ImVec2 size, const ParamSetter& set_param);
 void draw_meter_editor(const BaccanMeter& dev, ImVec2 size, const ParamSetter& set_param);
+/// Baccan Visualizer: the controls and a 16:9 preview of the exported picture (visualizer_ui.cpp).
+void draw_visualizer_editor(const BaccanVisualizer& dev, ImVec2 size, const ParamSetter& set_param);
 
 void draw_eq_editor(const BaccanEq3& dev, ImVec2 size, const ParamSetter& set_param, const ParamBatchSetter& set_many);
 /// The Baccan Bus Compressor: history, transfer curve with draggable threshold and ratio, meters
